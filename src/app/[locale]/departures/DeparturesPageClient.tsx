@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, CalendarX2, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight, CalendarX2, ChevronDown, ChevronLeft, ChevronRight, Download } from "lucide-react";
 
 import type { Departure, Trip } from "@/types/trip";
 import { availability, upcomingDepartures } from "@/lib/departures";
@@ -164,23 +164,36 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
             </button>
           )}
         </div>
-        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          Чиглэл
-          <Listbox
-            value={destinationFilter ?? ""}
-            options={[{ value: "", label: "Бүх чиглэл" }, ...destinationOptions.map(([key, entry]) => ({ value: key, label: entry.label, hint: String(entry.count) }))]}
-            onChange={(dest) => setParams({ dest: dest || null, date: null })}
-            ariaLabel="Чиглэл"
-            align="right"
-            className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-card pl-4 pr-3 text-[13px] font-semibold text-foreground transition-colors hover:border-foreground/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 aria-expanded:border-foreground/40"
-          >
-            {(selected, open) => (
-              <>
-                <span className="max-w-[10rem] truncate">{selected?.label ?? "Бүх чиглэл"}</span>
-                <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden="true" />
-              </>
-            )}
-          </Listbox>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-muted-foreground">
+          {/* Every upcoming date (of the chosen destination), not just this month. */}
+          {visibleRows.length > 0 && (
+            <a
+              href={`/api/departures/schedule${destinationFilter ? `?dest=${encodeURIComponent(destinationFilter)}` : ""}`}
+              download
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-card px-4 text-[13px] font-semibold text-foreground transition-colors hover:border-foreground/30 focus-ring"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Хуваарь татах (Excel)
+            </a>
+          )}
+          <div className="flex items-center gap-2">
+            Чиглэл
+            <Listbox
+              value={destinationFilter ?? ""}
+              options={[{ value: "", label: "Бүх чиглэл" }, ...destinationOptions.map(([key, entry]) => ({ value: key, label: entry.label, hint: String(entry.count) }))]}
+              onChange={(dest) => setParams({ dest: dest || null, date: null })}
+              ariaLabel="Чиглэл"
+              align="right"
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-card pl-4 pr-3 text-[13px] font-semibold text-foreground transition-colors hover:border-foreground/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 aria-expanded:border-foreground/40"
+            >
+              {(selected, open) => (
+                <>
+                  <span className="max-w-[10rem] truncate">{selected?.label ?? "Бүх чиглэл"}</span>
+                  <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden="true" />
+                </>
+              )}
+            </Listbox>
+          </div>
         </div>
       </div>
 
