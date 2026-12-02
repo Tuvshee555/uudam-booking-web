@@ -1,8 +1,10 @@
 /**
  * Our own media service (github.com/Tuvshee555/media-service), which keeps Cloudinary's paths.
- * Unset: everything stays on Cloudinary.
+ * The address is public, so it lives here; NEXT_PUBLIC_MEDIA_ORIGIN overrides it, and set to
+ * "off" it puts everything back on Cloudinary.
  */
-export const MEDIA_ORIGIN = (process.env.NEXT_PUBLIC_MEDIA_ORIGIN ?? "").trim().replace(/\/+$/, "");
+const CONFIGURED = process.env.NEXT_PUBLIC_MEDIA_ORIGIN || "https://media-service.tuvshee894.workers.dev";
+export const MEDIA_ORIGIN = (CONFIGURED === "off" ? "" : CONFIGURED).trim().replace(/\/+$/, "");
 
 /** The Cloudinary account whose files were moved to the media service under the same ids. */
 const MOVED = "https://res.cloudinary.com/dbzydfkhc/";
