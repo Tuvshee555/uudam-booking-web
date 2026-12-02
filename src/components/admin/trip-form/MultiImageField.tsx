@@ -8,6 +8,7 @@ import { Loader2, Plus, Upload, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isAllowedImageHost } from "@/lib/imageHosts";
+import { mediaUrl } from "@/lib/mediaHost";
 import { extractUrl } from "@/lib/media";
 import { uploadErrorMessage, useCloudinaryUpload } from "./useCloudinaryUpload";
 
@@ -121,7 +122,7 @@ export default function MultiImageField({
               ) : (
                 // #t=0.1 forces a frame to paint as a poster — otherwise this
                 // is a black box that reads as "no preview", not a video.
-                <video src={`${value}#t=0.1`} preload="metadata" className="h-full w-full object-cover" muted />
+                <video src={`${mediaUrl(value)}#t=0.1`} preload="metadata" className="h-full w-full object-cover" muted />
               )}
               <button
                 type="button"

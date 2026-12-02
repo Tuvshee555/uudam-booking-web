@@ -10,6 +10,7 @@ import { TRIP_INCLUDE } from "@/server/tripInput";
 import { getSiteSettings as getSiteSettingsUncached } from "@/server/catalog";
 import { renderTime } from "@/server/clock";
 import { formatTripStartingPrice, hasKnownTripPrice } from "@/lib/pricing";
+import { mediaUrl } from "@/lib/mediaHost";
 import { availability, startingPrice, upcomingDepartures } from "@/lib/departures";
 import { hasVariablePricing } from "@/lib/tripPriceOptions";
 import { tripGalleryImages } from "@/lib/tripMedia";
@@ -183,7 +184,7 @@ export default async function TripDetailPage({ params }: Props) {
     "@type": "TouristTrip",
     name: formatTripTitle(trip.title),
     description: tripMetaDescription({ ...trip, price: price ?? 0 }),
-    image: tripGalleryImages(trip).slice(0, 5),
+    image: tripGalleryImages(trip).slice(0, 5).map((src) => mediaUrl(src)),
     url,
     provider: { "@type": "TravelAgency", "@id": `${SITE_URL}/#agency`, name: BRAND.name, url: SITE_URL },
     ...(trip.itinerary.length

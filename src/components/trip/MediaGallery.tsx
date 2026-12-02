@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ExternalLink } from "lucide-react";
 
 import { isAllowedImageHost } from "@/lib/imageHosts";
+import { mediaUrl } from "@/lib/mediaHost";
 import { extractUrl, mediaKind, youtubeEmbed, type MediaItem } from "@/lib/media";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
@@ -69,7 +70,7 @@ export default function MediaGallery({ items, title }: { items: MediaItem[]; tit
                 ) : (
                   <div className="aspect-video overflow-hidden rounded-xl bg-black">
                     <video
-                      src={item.url}
+                      src={mediaUrl(item.url)}
                       controls
                       playsInline
                       preload="metadata"

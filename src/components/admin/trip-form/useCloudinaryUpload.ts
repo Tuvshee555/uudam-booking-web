@@ -10,6 +10,7 @@ type Signature = {
   cloudName: string;
   folder: string;
   uploadUrl: string;
+  rawBody?: boolean;
 };
 
 /** A staff-readable reason for a failed upload, oversized files called out plainly. */
@@ -34,14 +35,16 @@ export function useCloudinaryUpload() {
     try {
       const { data: sig } = await api.post<Signature>("/upload/signature", { resourceType });
 
-      const form = new FormData();
-      form.append("file", file);
-      form.append("api_key", sig.apiKey);
-      form.append("timestamp", String(sig.timestamp));
-      form.append("signature", sig.signature);
-      form.append("folder", sig.folder);
-
-      const res = await fetch(sig.uploadUrl, { method: "POST", body: form });
+      const params = { api_key: sig.apiKey, timestamp: String(sig.timestamp), signature: sig.signature, folder: sig.folder };
+      let res: Response;
+      if (sig.rawBody) {
+        res = await fetch(`${sig.uploadUrl}?${new URLSearchParams(params)}`, { method: "PUT", body: file, headers: { "content-type": file.type } });
+      } else {
+        const form = new FormData();
+        form.append("file", file);
+        Object.entries(params).forEach(([name, value]) => form.append(name, value));
+        res = await fetch(sig.uploadUrl, { method: "POST", body: form });
+      }
       if (!res.ok) {
         // Cloudinary says exactly why ("File size too large. Got … Maximum is
         // …") — surface that instead of a bare "failed", which left staff

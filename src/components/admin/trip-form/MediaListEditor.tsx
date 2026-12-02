@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { extractUrl, mediaKind, youtubeEmbed, type MediaItem, type MediaKind } from "@/lib/media";
 import { uploadErrorMessage, useCloudinaryUpload } from "./useCloudinaryUpload";
+import { isUploadedMedia, mediaUrl } from "@/lib/mediaHost";
 
 const KIND_LABEL = {
   image: "Зураг",
@@ -21,13 +22,13 @@ const KIND_LABEL = {
 function Preview({ url, kind }: { url: string; kind: MediaKind | null }) {
   if (kind === "image") {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt="" className="h-full w-full object-cover" />;
+    return <img src={mediaUrl(url)} alt="" className="h-full w-full object-cover" />;
   }
   if (kind === "video") {
     // #t=0.1 forces the browser to seek and paint that frame as a poster —
     // without it a plain <video preload="metadata"> shows a black box until
     // played, which is exactly the "just a filename, no preview" complaint.
-    return <video src={`${url}#t=0.1`} muted preload="metadata" className="h-full w-full object-cover" />;
+    return <video src={`${mediaUrl(url)}#t=0.1`} muted preload="metadata" className="h-full w-full object-cover" />;
   }
   const embed = kind === "youtube" ? youtubeEmbed(url) : null;
   if (kind === "youtube" && embed) {
@@ -71,7 +72,7 @@ function MediaRow({
   const kind = url ? mediaKind(url) : null;
   const unreadable = item.url.trim().length > 0 && !url;
   const empty = !item.url.trim();
-  const uploaded = /^https:\/\/res\.cloudinary\.com\//i.test(url ?? "");
+  const uploaded = isUploadedMedia(url ?? "");
 
   async function handleFile(file: File | undefined, resourceType: "image" | "video") {
     if (!file) return;

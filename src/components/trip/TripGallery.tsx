@@ -6,6 +6,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ChevronLeft, ChevronRight, Grid2X2, Play, X } from "lucide-react";
 
 import { recordVideoPlay } from "@/lib/analytics";
+import { mediaUrl } from "@/lib/mediaHost";
 import { extractUrl, youtubeEmbed } from "@/lib/media";
 import { photoAlt } from "@/lib/photoCredits";
 import { tripGalleryImages } from "@/lib/tripMedia";
@@ -62,7 +63,7 @@ function Lightbox({
             ) : slide && youtubeEmbed(slide.src) ? (
               <iframe src={youtubeEmbed(slide.src)!} title={slide.alt} className="aspect-video w-full max-w-5xl" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />
             ) : slide ? (
-              <video src={slide.src} controls playsInline autoPlay onPlay={recordVideoPlay} className="max-h-full w-full max-w-5xl" />
+              <video src={mediaUrl(slide.src)} controls playsInline autoPlay onPlay={recordVideoPlay} className="max-h-full w-full max-w-5xl" />
             ) : null}
             {count > 1 && (
               <>

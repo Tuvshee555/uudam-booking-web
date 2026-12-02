@@ -1,3 +1,5 @@
+import { MEDIA_ORIGIN, mediaUrl } from "./mediaHost";
+
 /**
  * next/image loader that resizes at the photo's own host instead of through
  * Vercel's /_next/image. The site's allowance for that optimizer ran out and
@@ -5,8 +7,10 @@
  * category tiles). Cloudinary and Unsplash both resize by URL, so the browser
  * asks them for the right width directly.
  */
-export default function imageLoader({ src, width, quality }: { src: string; width: number; quality?: number }): string {
-  if (src.startsWith("https://res.cloudinary.com/") && src.includes("/image/upload/")) {
+export default function imageLoader({ src: saved, width, quality }: { src: string; width: number; quality?: number }): string {
+  const src = mediaUrl(saved);
+  const resizes = src.startsWith("https://res.cloudinary.com/") || (MEDIA_ORIGIN !== "" && src.startsWith(`${MEDIA_ORIGIN}/`));
+  if (resizes && src.includes("/image/upload/")) {
     // c_limit never upscales; f_auto serves AVIF/WebP where the browser takes it.
     return src.replace("/image/upload/", `/image/upload/f_auto,q_${quality ?? "auto"},w_${width},c_limit/`);
   }

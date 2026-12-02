@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { canonicalPath } from "@/lib/locales";
 import { BRAND } from "@/lib/brand";
+import { mediaUrl } from "@/lib/mediaHost";
 
 const SITE_NAME = BRAND.name;
 
@@ -27,6 +28,7 @@ export function shareMetadata(
   type: "website" | "article" = "website",
 ): Pick<Metadata, "alternates" | "openGraph" | "twitter"> {
   const url = canonicalPath(path);
+  const shared = { ...image, url: mediaUrl(image.url) };
   return {
     // One language for now (see lib/locales.ts); the hreflang pair says so explicitly.
     alternates: { canonical: url, languages: { "mn-MN": url, "x-default": url } },
@@ -37,8 +39,8 @@ export function shareMetadata(
       siteName: SITE_NAME,
       locale: "mn_MN",
       type,
-      images: [image],
+      images: [shared],
     },
-    twitter: { card: "summary_large_image", title, description, images: [image.url] },
+    twitter: { card: "summary_large_image", title, description, images: [shared.url] },
   };
 }

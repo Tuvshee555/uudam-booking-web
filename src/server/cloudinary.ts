@@ -1,6 +1,14 @@
 import { v2 as cloudinary } from "cloudinary";
 
+/**
+ * Where uploads go: our media service when set, with the CLOUDINARY_* values being that service's
+ * cloud name, key and secret. Separate from NEXT_PUBLIC_MEDIA_ORIGIN (where photos are shown from)
+ * because the chatbot must accept the new host before any trip stores it.
+ */
+const UPLOAD_ORIGIN = (process.env.MEDIA_UPLOAD_ORIGIN ?? "").trim().replace(/\/+$/, "");
+
 cloudinary.config({
+  ...(UPLOAD_ORIGIN ? { upload_prefix: UPLOAD_ORIGIN } : {}),
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
   api_secret: process.env.CLOUDINARY_API_SECRET,
@@ -38,6 +46,8 @@ export function signUpload(folder: string, resourceType: "image" | "video") {
     apiKey,
     cloudName,
     folder,
-    uploadUrl: `https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`,
+    // Our service takes a video as the raw request body, streamed to storage.
+    rawBody: UPLOAD_ORIGIN !== "" && resourceType === "video",
+    uploadUrl: `${UPLOAD_ORIGIN || "https://api.cloudinary.com"}/v1_1/${cloudName}/${resourceType}/upload`,
   };
 }

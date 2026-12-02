@@ -1,6 +1,7 @@
 import { ExternalLink, Play } from "lucide-react";
 
 import { extractUrl, mediaKind, youtubeEmbed } from "@/lib/media";
+import { mediaUrl } from "@/lib/mediaHost";
 
 /** "…watch?v=ID&t=2067s" → 2067, so the player opens where the link pointed. */
 function startSeconds(url: string): number | null {
@@ -37,7 +38,7 @@ export default function ArticleVideo({ url, title }: { url: string; title: strin
   if (kind === "video") {
     return (
       <div className="relative mt-6 aspect-[16/9] overflow-hidden rounded-2xl bg-black">
-        <video src={clean} controls playsInline preload="metadata" className="h-full w-full" />
+        <video src={mediaUrl(clean)} controls playsInline preload="metadata" className="h-full w-full" />
       </div>
     );
   }

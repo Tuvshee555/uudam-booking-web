@@ -5,6 +5,7 @@ import { useState } from "react";
 import { BedDouble, Check, ChevronDown, ExternalLink, MapPin, X } from "lucide-react";
 
 import { photoAlt } from "@/lib/photoCredits";
+import { mediaUrl } from "@/lib/mediaHost";
 import { hotelTextSegments, type HotelLink } from "@/lib/hotelLinks";
 import { dayMealView, syncedMealsByDay } from "@/lib/itineraryMeals";
 import type { Trip } from "@/types/trip";
@@ -101,7 +102,7 @@ export default function ItineraryTimeline({
                         </div>
                       </figure>
                     )}
-                    {day.video && <video src={day.video} controls preload="metadata" playsInline className="mt-4 aspect-video w-full max-w-2xl rounded-lg bg-black print:hidden" />}
+                    {day.video && <video src={mediaUrl(day.video)} controls preload="metadata" playsInline className="mt-4 aspect-video w-full max-w-2xl rounded-lg bg-black print:hidden" />}
                     {(meals.length > 0 || mealNote || day.accommodation) && (
                       <div className="mt-4 flex flex-col gap-3 rounded-lg bg-secondary/60 p-3.5 sm:flex-row sm:items-center sm:justify-between">
                         {(meals.length > 0 || mealNote) && (

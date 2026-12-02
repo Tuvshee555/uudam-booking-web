@@ -8,6 +8,7 @@ import { getContactPhones } from "@/server/contactPhones";
 import { DEFAULT_SHARE_IMAGE } from "@/lib/seo";
 import { SITE_URL } from "@/lib/siteUrl";
 import { BRAND } from "@/lib/brand";
+import { MEDIA_ORIGIN } from "@/lib/mediaHost";
 
 /**
  * cyrillic-ext is not optional here: Ө and Ү — which appear in ordinary
@@ -119,7 +120,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const agencyJsonLd = hasLink(phone) ? { ...businessJsonLd, telephone: phone } : businessJsonLd;
   // Every page leads with a Cloudinary photo: open that connection while the
   // HTML is still arriving, not after the image tag is parsed.
-  preconnect("https://res.cloudinary.com");
+  preconnect(MEDIA_ORIGIN || "https://res.cloudinary.com");
   return (
     <html lang="mn" suppressHydrationWarning {...(BRAND.isPrimary ? {} : { "data-brand": BRAND.key })}>
       <body className={BRAND.isPrimary ? `${manrope.variable} ${displaySerif.variable} font-sans antialiased` : `${manrope.variable} ${displaySerif.variable} ${brandSans.variable} ${brandDisplay.variable} font-sans antialiased`}>

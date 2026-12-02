@@ -8,6 +8,7 @@ import { Loader2, Upload, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isAllowedImageHost } from "@/lib/imageHosts";
+import { mediaUrl } from "@/lib/mediaHost";
 import { hasTextAroundUrl } from "@/lib/media";
 import { uploadErrorMessage, useCloudinaryUpload } from "./useCloudinaryUpload";
 
@@ -117,7 +118,7 @@ export default function ImageUploadField({
         <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
           {/* #t=0.1 forces a frame to paint as a poster — otherwise this is
               a black box that reads as "no preview", not a video. */}
-          <video src={`${value}#t=0.1`} preload="metadata" className="h-16 w-28 rounded-lg border border-border object-cover" muted />
+          <video src={`${mediaUrl(value)}#t=0.1`} preload="metadata" className="h-16 w-28 rounded-lg border border-border object-cover" muted />
           <button type="button" onClick={() => onChange("")} className="rounded px-1.5 py-1 font-medium hover:bg-destructive/10 hover:text-destructive">
             Бичлэгийг хасах
           </button>
