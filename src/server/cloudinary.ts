@@ -1,17 +1,31 @@
 import { v2 as cloudinary } from "cloudinary";
 
+import { MEDIA_ORIGIN } from "@/lib/mediaHost";
+
 /**
- * Where uploads go: our media service when set, with the CLOUDINARY_* values being that service's
- * cloud name, key and secret. Separate from NEXT_PUBLIC_MEDIA_ORIGIN (where photos are shown from)
- * because the chatbot must accept the new host before any trip stores it.
+ * Where uploads go: our own media service when its key is set (MEDIA_API_KEY, MEDIA_API_SECRET),
+ * else the Cloudinary account in CLOUDINARY_*. The service answers the cloudinary package's calls.
  */
-const UPLOAD_ORIGIN = (process.env.MEDIA_UPLOAD_ORIGIN ?? "").trim().replace(/\/+$/, "");
+function uploadTarget() {
+  const apiKey = (process.env.MEDIA_API_KEY ?? "").trim();
+  const apiSecret = (process.env.MEDIA_API_SECRET ?? "").trim();
+  if (MEDIA_ORIGIN && apiKey && apiSecret) return { origin: MEDIA_ORIGIN, own: true, cloudName: "dbzydfkhc", apiKey, apiSecret };
+  return {
+    origin: "https://api.cloudinary.com",
+    own: false,
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME,
+    apiKey: process.env.CLOUDINARY_API_KEY,
+    apiSecret: process.env.CLOUDINARY_API_SECRET,
+  };
+}
+
+const target = uploadTarget();
 
 cloudinary.config({
-  ...(UPLOAD_ORIGIN ? { upload_prefix: UPLOAD_ORIGIN } : {}),
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
+  upload_prefix: target.origin,
+  cloud_name: target.cloudName,
+  api_key: target.apiKey,
+  api_secret: target.apiSecret,
   secure: true,
 });
 
@@ -22,16 +36,13 @@ export { cloudinary };
  *
  * Trip videos routinely run to tens or hundreds of megabytes, and a Vercel
  * function body caps out at 4.5MB — so large media must go from the browser
- * straight to Cloudinary and never through our server. The browser gets a
+ * straight to the photo host and never through our server. The browser gets a
  * short-lived signature from us and uploads with it.
  */
 export function signUpload(folder: string, resourceType: "image" | "video") {
-  const apiSecret = process.env.CLOUDINARY_API_SECRET;
-  const apiKey = process.env.CLOUDINARY_API_KEY;
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-
+  const { origin, own, cloudName, apiKey, apiSecret } = target;
   if (!apiSecret || !apiKey || !cloudName) {
-    throw new Error("Cloudinary is not configured");
+    throw new Error("Photo uploads are not configured");
   }
 
   const timestamp = Math.round(Date.now() / 1000);
@@ -47,7 +58,7 @@ export function signUpload(folder: string, resourceType: "image" | "video") {
     cloudName,
     folder,
     // Our service takes a video as the raw request body, streamed to storage.
-    rawBody: UPLOAD_ORIGIN !== "" && resourceType === "video",
-    uploadUrl: `${UPLOAD_ORIGIN || "https://api.cloudinary.com"}/v1_1/${cloudName}/${resourceType}/upload`,
+    rawBody: own && resourceType === "video",
+    uploadUrl: `${origin}/v1_1/${cloudName}/${resourceType}/upload`,
   };
 }
