@@ -87,6 +87,23 @@ export default function ItineraryTimeline({
                       <span className="truncate">{day.location}</span>
                     </span>
                   )}
+                  {/* Closed days used to hide their meals inside the panel, so a trip showed none until
+                      every day was opened. Same facts as the panel, one quiet line; open days show the panel. */}
+                  {!isOpen && meals.length > 0 && (
+                    <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-muted-foreground print:hidden">
+                      <span className="sr-only">Хоол:</span>
+                      {meals.map(({ key, label, state }) => {
+                        const included = state === "included";
+                        return (
+                          <span key={key} className={cn("inline-flex items-center gap-1", included && "font-medium text-foreground")}>
+                            {included ? <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" /> : <X className="h-3.5 w-3.5 text-muted-foreground/60" aria-hidden="true" />}
+                            {label}
+                            {included ? <span className="sr-only">хоол багтсан</span> : <span className="text-[12px] font-normal">· багтаагүй</span>}
+                          </span>
+                        );
+                      })}
+                    </span>
+                  )}
                 </span>
                 <ChevronDown className={cn("mt-3 h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-300 sm:mt-4", isOpen && "rotate-180")} aria-hidden="true" />
               </button>
