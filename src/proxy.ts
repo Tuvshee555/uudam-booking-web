@@ -17,7 +17,7 @@ const PUBLIC_ADMIN_PATHS = ["/admin/log-in"];
  *
  * It runs only where it has work (see `config.matcher`). The storefront pages
  * under /mn passed straight through it, so they no longer reach it at all, and
- * "/" is rewritten to /mn and /en, /ko are redirected in next.config.mjs before it would run.
+ * /en and /ko are redirected in next.config.mjs before it would run; "/" is rewritten to /mn below.
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -29,6 +29,13 @@ export async function proxy(request: NextRequest) {
   const hasLocale = LOCALES.some(
     (locale) => pathname === `/${locale}` || pathname.startsWith(`/${locale}/`),
   );
+
+  // "/" shows the home page itself (status 200), not a redirect: site-ownership
+  // checkers (ChatGPT business profile, 2026-12-09) read "/" without following
+  // redirects. The page's canonical link still names /mn.
+  if (pathname === "/") {
+    return NextResponse.rewrite(new URL(`/${DEFAULT_LOCALE}`, request.url));
+  }
 
   if (!hasLocale) {
     // uudamtravel.mn/<alias>: a short link? (no-op unless SHORTLINK_ORIGIN is set)

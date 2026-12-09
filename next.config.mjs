@@ -29,12 +29,7 @@ const nextConfig = {
       },
     ],
   },
-  // "/" shows the home page itself (status 200) instead of a redirect to /mn:
-  // site-ownership checkers (ChatGPT business profile, 2026-12-09) read "/"
-  // without following redirects. The page's canonical link still names /mn.
-  async rewrites() {
-    return { beforeFiles: [{ source: "/", destination: "/mn" }] };
-  },
+  // "/" is answered by src/proxy.ts (shows the home page, no redirect).
   async redirects() {
     return [
       // /en and /ko were copies of /mn (RETIRED_LOCALES in src/lib/locales.ts).
