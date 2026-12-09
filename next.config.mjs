@@ -29,10 +29,14 @@ const nextConfig = {
       },
     ],
   },
+  // "/" shows the home page itself (status 200) instead of a redirect to /mn:
+  // site-ownership checkers (ChatGPT business profile, 2026-12-09) read "/"
+  // without following redirects. The page's canonical link still names /mn.
+  async rewrites() {
+    return { beforeFiles: [{ source: "/", destination: "/mn" }] };
+  },
   async redirects() {
     return [
-      // Answered by Vercel's routing, before the proxy function would run.
-      { source: "/", destination: "/mn", permanent: true },
       // /en and /ko were copies of /mn (RETIRED_LOCALES in src/lib/locales.ts).
       // Anything still pointing at them — an old search result, a shared
       // link — lands on the real page.

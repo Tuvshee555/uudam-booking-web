@@ -17,7 +17,7 @@ const PUBLIC_ADMIN_PATHS = ["/admin/log-in"];
  *
  * It runs only where it has work (see `config.matcher`). The storefront pages
  * under /mn passed straight through it, so they no longer reach it at all, and
- * "/", /en and /ko are redirected in next.config.mjs before it would run.
+ * "/" is rewritten to /mn and /en, /ko are redirected in next.config.mjs before it would run.
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
