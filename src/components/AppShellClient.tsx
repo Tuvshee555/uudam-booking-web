@@ -31,7 +31,8 @@ export default function AppShellClient({
   }
 
   // The home page opens on a full-bleed photo that runs under the header.
-  const isHome = /^\/mn\/?$/.test(pathname);
+  // "/" is the same page (src/proxy.ts shows it there without a redirect).
+  const isHome = /^\/(mn\/?)?$/.test(pathname);
   // A trip page has its own bottom bar with the price and the booking button.
   const isTripPage = /^\/mn\/trips\/[^/]+\/?$/.test(pathname);
 
