@@ -84,6 +84,8 @@ export const metadata: Metadata = {
     images: [DEFAULT_SHARE_IMAGE],
   },
   twitter: { card: "summary_large_image", images: [DEFAULT_SHARE_IMAGE.url] },
+  // ChatGPT business profile: proves we own the site (2026-12-09; the tag expires 12-10, then it can be removed).
+  other: { "business-profile-verification": "7o8Nj39MzIrDrakOtQw0QtdtzewOwvhhkorFWyU0E4U" },
 };
 
 export const viewport: Viewport = {
