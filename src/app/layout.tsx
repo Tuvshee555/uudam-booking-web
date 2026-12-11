@@ -84,8 +84,14 @@ export const metadata: Metadata = {
     images: [DEFAULT_SHARE_IMAGE],
   },
   twitter: { card: "summary_large_image", images: [DEFAULT_SHARE_IMAGE.url] },
-  // ChatGPT business profile: proves we own the site (2026-12-09; the tag expires 12-10, then it can be removed).
-  other: { "business-profile-verification": "7o8Nj39MzIrDrakOtQw0Qtdtzew0wvhhkorFWyU0E4U" },
+  // ChatGPT business profile: proves we own the site (tag from 2026-12-11, expires 12-12). Two spellings
+  // of one character (letter O / zero) because the tag was read off a screenshot; the checker needs one.
+  other: {
+    "business-profile-verification": [
+      "jYR9EWyPWBzsgpnNwtW_KikYOfSPgYHafGrU1B8z1oA",
+      "jYR9EWyPWBzsgpnNwtW_KikY0fSPgYHafGrU1B8z1oA",
+    ],
+  },
 };
 
 export const viewport: Viewport = {
