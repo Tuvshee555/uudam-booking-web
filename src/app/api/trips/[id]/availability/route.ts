@@ -1,7 +1,11 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 
 import { prisma, withPrismaRetry } from "@/server/prisma";
 import { expireStaleHolds } from "@/server/booking";
+import { askSelfToRefresh } from "@/server/internalRequest";
+import { readSiteState } from "@/server/siteState";
+import { releaseDueHolds } from "@/server/storefrontSweep";
+import { getTripRow } from "@/server/tripRow";
 import { clientIp, handler, httpError, rateLimit } from "@/server/http";
 import { revalidateSeatChanges, revalidateTrips } from "@/server/revalidate";
 import { departureDigest } from "@/lib/departureDigest";
@@ -32,13 +36,25 @@ export const GET = handler(async (req: Request, ctx: Ctx) => {
   rateLimit(`availability:${clientIp(req)}`, { windowMs: 60_000, max: 30 });
 
   const { id } = await ctx.params;
+  const seen = new URL(req.url).searchParams.get("seen");
+
+  // Nothing was written to any trip or date since the kept rows were read, and no hold has run
+  // out (server/siteState.ts): they are what the database would answer, without waking it.
+  const state = await readSiteState();
+  if (state?.current && !state.holdDue) {
+    const row = await getTripRow(id);
+    if (row?.isPublished) return answer(row.slug, brandPublicTrip(row).departures, seen);
+  }
+  if (state?.holdDue) revalidateSeatChanges(await releaseDueHolds());
+  if (state && !state.current) after(() => askSelfToRefresh({ catchUp: true }).catch(() => false));
+
   const trip = await withPrismaRetry(() =>
     prisma.trip.findFirst({ where: { OR: [{ id }, { slug: id }], isPublished: true }, select: { id: true, slug: true, price: true, childPrice: true } }),
   );
   if (!trip) throw httpError(404, "Аялал олдсонгүй");
 
   // Releasing expired holds writes shared rows: only the primary brand's deployment does it.
-  const { seatChanges } = BRAND.isPrimary ? await expireStaleHolds({ tripId: trip.id }) : { seatChanges: [] };
+  const { seatChanges } = BRAND.isPrimary && !state ? await expireStaleHolds({ tripId: trip.id }) : { seatChanges: [] };
   revalidateSeatChanges(seatChanges);
 
   // The same fares the page shows (lib/brandTrip.ts), so the digest matches the page's. The trip's
@@ -50,15 +66,17 @@ export const GET = handler(async (req: Request, ctx: Ctx) => {
       await withPrismaRetry(() => prisma.departure.findMany({ where: { tripId: trip.id }, orderBy: { startDate: "asc" } })),
     )),
   }).departures;
+  return answer(trip.slug, departures, seatChanges.length ? null : seen);
+});
+
+/** The dates, and a refresh of the cached page when it was built with other ones. */
+function answer(slug: string, departures: Parameters<typeof departureDigest>[0], seen: string | null) {
   const digest = departureDigest(departures);
-
-  const seen = new URL(req.url).searchParams.get("seen");
-  if (seen && seen !== digest && !seatChanges.length && Date.now() - (lastRefresh.get(trip.slug) ?? 0) > REFRESH_EVERY_MS) {
-    lastRefresh.set(trip.slug, Date.now());
-    revalidateTrips([trip.slug]);
+  if (seen && seen !== digest && Date.now() - (lastRefresh.get(slug) ?? 0) > REFRESH_EVERY_MS) {
+    lastRefresh.set(slug, Date.now());
+    revalidateTrips([slug], { announce: false });
   }
-
   const res = NextResponse.json({ departures, digest });
   res.headers.set("Cache-Control", "public, max-age=0, s-maxage=20");
   return res;
-});
+}

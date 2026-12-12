@@ -1,6 +1,7 @@
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { handler, json, parsePositiveInt } from "@/server/http";
+import { flushPendingWrites } from "@/server/pendingWrites";
 import { departureDateKey } from "@/lib/departureDate";
 
 /**
@@ -13,6 +14,8 @@ import { departureDateKey } from "@/lib/departureDate";
  */
 export const GET = handler(async (req: Request) => {
   await requireAdmin(req);
+  // Views waiting on the notepad are part of the report.
+  await flushPendingWrites();
 
   const url = new URL(req.url);
   const days = parsePositiveInt(url.searchParams.get("days"), 30, 365);

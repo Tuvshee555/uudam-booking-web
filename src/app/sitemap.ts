@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-import { prisma } from "@/server/prisma";
+import { getSitemapRows } from "@/server/sitemapRows";
 import { LOCALES } from "@/lib/locales";
 import { SITE_URL } from "@/lib/siteUrl";
 
@@ -33,31 +33,7 @@ export const revalidate = 86400;
  * static pages. /admin is deliberately excluded — see robots.ts.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [trips, categories, posts, articles] = await Promise.all([
-    prisma.trip.findMany({
-      where: { isPublished: true },
-      select: { slug: true, updatedAt: true },
-    }),
-    // A category with nothing published is a thin page (and noindex): leave it out.
-    prisma.category.findMany({
-      where: {
-        OR: [
-          { trips: { some: { isPublished: true } } },
-          { primaryTrips: { some: { isPublished: true } } },
-        ],
-      },
-      select: { id: true, slug: true },
-    }),
-    prisma.post.findMany({
-      where: { isPublished: true },
-      select: { slug: true, updatedAt: true },
-    }),
-    prisma.knowledgeArticle.findMany({
-      where: { isPublished: true },
-      select: { slug: true, updatedAt: true },
-    }),
-  ]);
-
+  const { trips, categories, posts, articles } = await getSitemapRows();
   const entries: MetadataRoute.Sitemap = [];
 
   for (const locale of LOCALES) {

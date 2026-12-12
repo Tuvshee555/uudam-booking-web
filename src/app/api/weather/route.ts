@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { optionalAdmin } from "@/server/auth";
 import { clientIp, handler, httpError, publicCache, rateLimit } from "@/server/http";
-import { loadTripForWeather, ensureTripPlaces, buildTripWeatherReport } from "@/server/weather/tripWeather";
+import { keptTripForWeather, loadTripForWeather, ensureTripPlaces, buildTripWeatherReport } from "@/server/weather/tripWeather";
 
 /**
  * GET /api/weather?trip=<id|slug>   — the trip page's weather card
@@ -21,7 +21,8 @@ export const GET = handler(async (req: Request) => {
   const date = params.get("date")?.trim();
   if (!tripKey && !source) throw httpError(400, "trip or source is required");
 
-  const trip = await loadTripForWeather(
+  const kept = await keptTripForWeather(source ? { sourceTripId: source } : { slug: tripKey });
+  const trip = kept ?? await loadTripForWeather(
     source ? { sourceTripId: source } : { id: tripKey, slug: tripKey },
   );
   // Drafts stay private on the storefront; the bot addresses trips by its

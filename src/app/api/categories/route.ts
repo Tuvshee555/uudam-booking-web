@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { handler, httpError, json, publicCache, readJson, safeText } from "@/server/http";
-import { cached } from "@/server/cache";
+import { pageData, TRIP_LISTS } from "@/server/pageData";
 import { revalidateStorefront } from "@/server/revalidate";
 import { slugify } from "@/server/tripInput";
 import { tripCountsByCategory } from "@/server/categoryCounts";
@@ -68,14 +68,11 @@ async function listCategories(parentId?: string | null) {
   return categories.map((category) => toDto(category, tripCounts.get(category.id) ?? 0));
 }
 
+const getPublicCategories = pageData("category-list", (parentId: string) => listCategories(parentId || null), () => [TRIP_LISTS]);
+
 export const GET = handler(async (req: Request) => {
-  const parentId = new URL(req.url).searchParams.get("parentId");
-
-  const result = await cached(`categories:list:${parentId ?? "all"}`, 30_000, () =>
-    listCategories(parentId),
-  );
-
-  return publicCache(NextResponse.json(result));
+  const parentId = new URL(req.url).searchParams.get("parentId")?.slice(0, 60) ?? "";
+  return publicCache(NextResponse.json(await getPublicCategories(parentId)));
 });
 
 export const POST = handler(async (req: Request) => {

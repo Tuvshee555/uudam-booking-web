@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { handler, httpError, publicCache, json } from "@/server/http";
 import { requireAdmin } from "@/server/auth";
-import { cached } from "@/server/cache";
-import { getCategoryWithTrips } from "@/server/catalog";
+import { getCategoryWithTrips, getPublicCategoryWithTrips } from "@/server/catalog";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -29,7 +28,7 @@ export const GET = handler(async (req: Request, ctx: Ctx) => {
     return json({ success: true, ...payload });
   }
 
-  const payload = await cached(`categories:trips:${id}`, 20_000, () => getCategoryWithTrips(id));
+  const payload = await getPublicCategoryWithTrips(id);
 
   if (!payload) throw httpError(404, "Ангилал олдсонгүй");
 

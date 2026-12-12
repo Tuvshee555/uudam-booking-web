@@ -2,6 +2,7 @@ import { requireAdmin } from "@/server/auth";
 import { handler, json, parsePositiveInt, safeText } from "@/server/http";
 import { prisma } from "@/server/prisma";
 import { pruneErrorLogs } from "@/server/errorLog";
+import { flushPendingWrites } from "@/server/pendingWrites";
 import { ERROR_LOG_RETENTION_HOURS } from "@/lib/errorLogRules";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,7 @@ export const dynamic = "force-dynamic";
  */
 export const GET = handler(async (req: Request) => {
   await requireAdmin(req);
+  await flushPendingWrites();
   await pruneErrorLogs().catch(() => {});
   const params = new URL(req.url).searchParams;
   const hours = parsePositiveInt(params.get("hours"), ERROR_LOG_RETENTION_HOURS, ERROR_LOG_RETENTION_HOURS);

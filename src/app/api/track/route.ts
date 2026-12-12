@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { prisma, withPrismaRetry } from "@/server/prisma";
+import { FLUSH_AT, flushPendingWrites, queueWrite } from "@/server/pendingWrites";
 import { clientIp, handler, json, rateLimit, readJson, safeText } from "@/server/http";
 import { sweepStorefrontSoon } from "@/server/storefrontSweep";
 import { BRAND } from "@/lib/brand";
@@ -38,6 +40,9 @@ function referrerHost(referrer: unknown): string | null {
  * First-party and deliberately minimal: an anonymous id the browser made up for
  * itself, the path, where they came from, and how long they stayed. No IP is
  * stored, no cross-site identifier, no third-party script.
+ *
+ * The view waits on the shared notepad (server/pendingWrites.ts) and reaches the database with
+ * the others, so a visit does not wake it. Without the notepad it is written here, as before.
  */
 export const POST = handler(async (req: Request) => {
   // Expired holds and menu changes nobody announced are caught behind page
@@ -81,6 +86,21 @@ export const POST = handler(async (req: Request) => {
   // its own (which would double-count every trip view).
   const slug = path.match(/^\/(?:mn|en|ko)\/trips\/([^/?#]+)/)?.[1] ?? null;
 
+  const row = {
+    path,
+    visitorId,
+    sessionId,
+    referrer: referrerHost(body.referrer),
+    source: safeText(body.source, 120),
+    device,
+  };
+  const id = crypto.randomUUID();
+  const waiting = await queueWrite({ kind: "view", id, at: new Date().toISOString(), slug, ...row });
+  if (waiting !== null) {
+    if (waiting >= FLUSH_AT) after(() => flushPendingWrites());
+    return json({ ok: true, viewId: id });
+  }
+
   const view = await withPrismaRetry(async () => {
     const trip = slug
       ? await prisma.trip.findUnique({ where: { slug }, select: { id: true } })
@@ -88,13 +108,9 @@ export const POST = handler(async (req: Request) => {
 
     return prisma.tripView.create({
       data: {
+        id,
         tripId: trip?.id ?? null,
-        path,
-        visitorId,
-        sessionId,
-        referrer: referrerHost(body.referrer),
-        source: safeText(body.source, 120),
-        device,
+        ...row,
       },
       select: { id: true },
     });
@@ -129,16 +145,16 @@ async function closeOutView(body: Record<string, unknown>) {
       ? Math.min(Math.round(durationMs), 30 * 60 * 1000)
       : 0;
 
+  const data = {
+    durationMs: cappedDuration,
+    ...(Number.isFinite(videoPlays) && videoPlays > 0
+      ? { videoPlays: Math.min(Math.round(videoPlays), 100) }
+      : {}),
+  };
+  if ((await queueWrite({ kind: "close", id: viewId, ...data })) !== null) return json({ ok: true });
+
   await prisma.tripView
-    .update({
-      where: { id: viewId },
-      data: {
-        durationMs: cappedDuration,
-        ...(Number.isFinite(videoPlays) && videoPlays > 0
-          ? { videoPlays: Math.min(Math.round(videoPlays), 100) }
-          : {}),
-      },
-    })
+    .update({ where: { id: viewId }, data })
     .catch(() => {
       // The row may have been pruned, or the id was junk. Either way the
       // visitor is already gone — swallow it.

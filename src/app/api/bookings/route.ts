@@ -15,6 +15,7 @@ import {
 } from "@/server/http";
 import { generateReference } from "@/server/reference";
 import { BookingError, createBooking, expireStaleHolds } from "@/server/booking";
+import { noteHoldDue } from "@/server/siteState";
 import { revalidateSeatChanges } from "@/server/revalidate";
 import { qpayConfigured } from "@/server/qpay";
 import { isBotSubmission } from "@/server/spam";
@@ -148,6 +149,7 @@ export const POST = handler(async (req: Request) => {
     // The transaction has committed: the trip's page shows the seats it left,
     // and the lists too when this booking filled the date.
     revalidateSeatChanges([booking.seatChange]);
+    await noteHoldDue(booking.holdExpiresAt);
 
     const trip = await prisma.trip.findUnique({
       where: { id: tripId },

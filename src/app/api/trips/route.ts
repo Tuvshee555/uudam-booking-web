@@ -7,7 +7,7 @@ import { revalidateTrips } from "@/server/revalidate";
 import { menuFieldsChanged } from "@/lib/siteNav";
 import { queueTripSync, deliverTripSync } from "@/server/tripSyncQueue";
 import { sweepTripSyncSoon } from "@/server/tripSyncSweep";
-import { getCachedTripSummaries } from "@/server/catalog";
+import { getTripSummaries } from "@/server/catalog";
 import { matchesQuery } from "@/lib/catalogFilters";
 import {
   TRIP_INCLUDE,
@@ -33,7 +33,7 @@ import {
 
 /** GET /api/trips — public catalog. */
 export const GET = handler(async (req: Request) => {
-  sweepTripSyncSoon();
+  sweepTripSyncSoon({ onlyIfWaiting: new URL(req.url).searchParams.get("all") !== "true" });
   const url = new URL(req.url);
   const categoryId = url.searchParams.get("category");
   const featured = url.searchParams.get("featured");
@@ -55,7 +55,7 @@ export const GET = handler(async (req: Request) => {
 
   // Card-sized records: the full trip (itinerary, fare tables) is served by
   // /api/trips/[id] to the one page that draws it.
-  const trips = (await getCachedTripSummaries()).filter((trip) =>
+  const trips = (await getTripSummaries()).filter((trip) =>
     (!categoryId || trip.categoryId === categoryId || trip.categories.some((category) => category.id === categoryId)) &&
     (featured !== "true" || trip.isFeatured) &&
     (!search || matchesQuery(trip, search)));

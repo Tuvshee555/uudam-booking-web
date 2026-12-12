@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import { cached } from "./cache";
+import { pageData, TRIP_LISTS } from "./pageData";
 import { brandPublicTrip } from "@/lib/brandTrip";
 import type { SearchableTrip } from "@/lib/tripAdvisor";
 
@@ -8,12 +8,10 @@ export { searchTrips } from "@/lib/tripAdvisor";
 
 /**
  * The published catalog as the on-site advisor reads it — the same Trip and
- * Departure rows the pages render, never a copy. Kept 15 s per server
- * instance; an admin save clears it at once on that instance
- * (invalidateCatalog), so an answer is at most 15 s behind a save elsewhere.
+ * Departure rows the pages render, never a copy. Kept until a trip is saved
+ * (server/pageData.ts), like the lists on the pages.
  */
-export async function loadSearchableTrips(): Promise<SearchableTrip[]> {
-  return cached("trips:search", 15_000, () =>
+export const loadSearchableTrips: () => Promise<SearchableTrip[]> = pageData("trip-search", () =>
     prisma.trip.findMany({
       where: { isPublished: true },
       take: 120,
@@ -38,6 +36,4 @@ export async function loadSearchableTrips(): Promise<SearchableTrip[]> {
           select: { id: true, startDate: true, price: true, status: true, seatsLeft: true, salePrice: true, isFeatured: true },
         },
       },
-    }).then((trips) => trips.map(brandPublicTrip)),
-  );
-}
+    }).then((trips) => trips.map(brandPublicTrip)), () => [TRIP_LISTS]);

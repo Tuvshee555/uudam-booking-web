@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { handler, httpError, json, publicCache, readJson, safeText } from "@/server/http";
-import { cached } from "@/server/cache";
+import { getPriceBands } from "@/server/priceRanges";
 import { revalidateCatalogFilters } from "@/server/revalidate";
 import { toOptionalNumber } from "@/server/tripInput";
 
@@ -35,8 +35,7 @@ export const GET = handler(async (req: Request) => {
     return json(await listBands());
   }
 
-  const result = await cached("priceBands:list", 30_000, listBands);
-  return publicCache(NextResponse.json(result));
+  return publicCache(NextResponse.json((await getPriceBands()).map(toDto)));
 });
 
 export const POST = handler(async (req: Request) => {

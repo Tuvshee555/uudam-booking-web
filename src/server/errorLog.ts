@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "./prisma";
+import { queueWrite } from "./pendingWrites";
 import { cleanText, ERROR_LOG_RETENTION_HOURS } from "@/lib/errorLogRules";
 
 /**
@@ -60,18 +61,20 @@ async function write(entry: ErrorLogEntry) {
     windowWrites = 0;
   }
   if (++windowWrites > MAX_WRITES_PER_MINUTE) return;
-  await prisma.errorLog.create({
-    data: {
-      source: entry.source,
-      level: entry.level,
-      method: (entry.method ?? "").slice(0, 10),
-      path: cleanText(entry.path ?? "", 300),
-      status: entry.status ?? null,
-      message: cleanText(entry.message),
-      userEmail: entry.userEmail ?? null,
-      details: entry.details ? cleanDetails(entry.details) : undefined,
-    },
-  });
+  const row = {
+    id: crypto.randomUUID(),
+    source: entry.source as string,
+    level: entry.level as string,
+    method: (entry.method ?? "").slice(0, 10),
+    path: cleanText(entry.path ?? "", 300),
+    status: entry.status ?? null,
+    message: cleanText(entry.message),
+    userEmail: entry.userEmail ?? null,
+    details: entry.details ? cleanDetails(entry.details) : undefined,
+  };
+  // Waits on the shared notepad until someone opens the error log (server/pendingWrites.ts).
+  if ((await queueWrite({ kind: "error", at: new Date(now).toISOString(), ...row })) !== null) return;
+  await prisma.errorLog.create({ data: row });
   if (now - lastPruneAt >= PRUNE_EVERY_MS) {
     lastPruneAt = now;
     await pruneErrorLogs();

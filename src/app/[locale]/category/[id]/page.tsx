@@ -7,6 +7,7 @@ import CatalogBrowser from "@/components/catalog/CatalogBrowser";
 import CatalogSkeleton from "@/components/catalog/CatalogSkeleton";
 import { prisma } from "@/server/prisma";
 import { getTripSummaries } from "@/server/catalog";
+import { getCategoryRows } from "@/server/categoryRows";
 import { getPriceRanges } from "@/server/priceRanges";
 import { renderTime } from "@/server/clock";
 import { ulaanbaatarDay } from "@/lib/calendar";
@@ -33,17 +34,9 @@ export async function generateStaticParams() {
  */
 export const revalidate = 86400;
 
-/**
- * Read once per render (React's cache shares it between the metadata and the
- * page). The page itself is the cache: a separate data cache under it only
- * added a second write each time the page was rebuilt.
- */
+/** From the kept category list (server/pageData.ts), read once per render. */
 const findCategory = cache(async (idOrSlug: string) =>
-  prisma.category.findFirst({
-    where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
-    select: { id: true, categoryName: true, description: true, image: true, slug: true },
-  }),
-);
+  (await getCategoryRows()).find((row) => row.id === idOrSlug || row.slug === idOrSlug) ?? null);
 
 function inCategory(id: string) {
   return (trip: { categoryId: string | null; categories: { id: string }[] }) =>

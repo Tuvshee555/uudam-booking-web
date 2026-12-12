@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { BRAND } from "@/lib/brand";
 import { prisma } from "@/server/prisma";
+import { queueWrite } from "@/server/pendingWrites";
 import { handler, httpError, rateLimit, readJson, safeText } from "@/server/http";
 
 /** The only names the API will accept — an unbounded free-text metric name
@@ -48,16 +49,19 @@ export const POST = handler(async (req: Request) => {
 
   rateLimit(`event:${visitorId}`, { windowMs: 60 * 1000, max: 40 });
 
-  await prisma.analyticsEvent.create({
-    data: {
-      name,
-      tripId: safeText(body.tripId, 60),
-      visitorId,
-      sessionId: safeText(body.sessionId, 64) ?? visitorId,
-      properties:
-        body.properties && typeof body.properties === "object" ? body.properties : undefined,
-    },
-  });
+  const event = {
+    id: crypto.randomUUID(),
+    name,
+    tripId: safeText(body.tripId, 60),
+    visitorId,
+    sessionId: safeText(body.sessionId, 64) ?? visitorId,
+    properties:
+      body.properties && typeof body.properties === "object" && JSON.stringify(body.properties).length <= 4000 ? body.properties : undefined,
+  };
+  // Waits on the shared notepad with the page views (server/pendingWrites.ts); without it, written here.
+  if ((await queueWrite({ kind: "event", at: new Date().toISOString(), ...event })) === null) {
+    await prisma.analyticsEvent.create({ data: event });
+  }
 
   return NextResponse.json({ ok: true });
 });

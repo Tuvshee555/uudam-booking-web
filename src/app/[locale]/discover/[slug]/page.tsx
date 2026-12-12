@@ -1,8 +1,7 @@
-import { cache } from "react";
-import { unstable_cache } from "next/cache";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { getDiscoverArticle } from "@/server/articles";
 import { prisma } from "@/server/prisma";
 import { getTripSummaries } from "@/server/catalog";
 import { canonicalPath } from "@/lib/locales";
@@ -26,13 +25,7 @@ export async function generateStaticParams() {
 
 export const revalidate = 86400;
 
-const findArticle = cache(
-  unstable_cache(
-    async (slug: string) => prisma.knowledgeArticle.findFirst({ where: { slug, isPublished: true } }),
-    ["discover-article"],
-    { revalidate: 300 },
-  ),
-);
+const findArticle = getDiscoverArticle;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;

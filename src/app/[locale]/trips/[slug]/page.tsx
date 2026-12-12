@@ -1,13 +1,11 @@
-import { cache } from "react";
-import { unstable_cache } from "next/cache";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import JsonLd from "@/components/content/JsonLd";
 import InformationOnlyTrip from "@/components/trip/InformationOnlyTrip";
 import { prisma } from "@/server/prisma";
-import { TRIP_INCLUDE } from "@/server/tripInput";
-import { getSiteSettings as getSiteSettingsUncached } from "@/server/catalog";
+import { getTripRow } from "@/server/tripRow";
+import { getSiteSettings } from "@/server/siteSettings";
 import { renderTime } from "@/server/clock";
 import { formatTripStartingPrice, hasKnownTripPrice } from "@/lib/pricing";
 import { mediaUrl } from "@/lib/mediaHost";
@@ -79,35 +77,11 @@ export const revalidate = 86400;
  *    everything, which left crawlers a page whose only headings were the
  *    footer's.
  *
- * The rendered page is the cache (generateStaticParams above is what makes
- * it one), so the query runs once per rebuild, not per visit. React's
- * `cache` shares it between `generateMetadata` and the page body. A data
- * cache under it (unstable_cache, keyed by slug) only added a second write
- * every time the page was rebuilt.
+ * The rendered page is the first cache (generateStaticParams above is what
+ * makes it one); the row under it (server/tripRow.ts) is the second, so the
+ * daily rebuild of a page nobody changed does not wake the database.
  */
-const findPublishedTrip = cache(async (slug: string) =>
-  prisma.trip.findFirst({
-    where: { slug, OR: [{ isPublished: true }, { sourceMetadata: { path: ["publicInfoOnly"], equals: true } }] },
-    include: {
-      ...TRIP_INCLUDE,
-      testimonials: {
-        where: { isPublished: true },
-        orderBy: { createdAt: "desc" },
-        take: 20,
-      },
-    },
-  }),
-);
-
-/**
- * The trip notice and bank details are the same on every trip page, so one
- * shared copy serves all their rebuilds. Saving the settings refreshes every
- * page, this copy included (revalidateStorefront in /api/settings).
- */
-const getSiteSettings = unstable_cache(getSiteSettingsUncached, ["trip-detail-site-settings"], {
-  revalidate: 86400,
-  tags: ["site-settings"],
-});
+const findPublishedTrip = getTripRow;
 
 /**
  * Match what `/api/trips/[id]` puts on the wire, so the hydrated cache entry is
@@ -156,7 +130,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function TripDetailPage({ params }: Props) {
   const { slug } = await params;
-  const [row, siteSettings] = await Promise.all([findPublishedTrip(slug), getSiteSettings()]);
+  const [row, settings] = await Promise.all([findPublishedTrip(slug), getSiteSettings()]);
+  const siteSettings = { tripNotice: settings?.tripNotice ?? null, bankDetails: settings?.bankDetails ?? null };
 
   // A shared link to a trip that's since been unpublished or deleted should
   // 404 for real (search engines, unfurl bots), not render a 200 page whose

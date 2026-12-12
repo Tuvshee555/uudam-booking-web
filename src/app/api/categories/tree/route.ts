@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma, withPrismaRetry } from "@/server/prisma";
 import { handler, json, publicCache } from "@/server/http";
 import { requireAdmin } from "@/server/auth";
-import { cached } from "@/server/cache";
+import { pageData, TRIP_LISTS } from "@/server/pageData";
 import { tripCountsByCategory } from "@/server/categoryCounts";
 
 export type CategoryTreeNode = {
@@ -15,6 +15,8 @@ export type CategoryTreeNode = {
   tripCount: number;
   children: CategoryTreeNode[];
 };
+
+const getPublicTree = pageData("category-tree-api", () => buildTree({ publishedOnly: true }), () => [TRIP_LISTS]);
 
 /**
  * GET /api/categories/tree — nested categories for the mega menu / sidebar.
@@ -29,9 +31,7 @@ export const GET = handler(async (req: Request) => {
     return json(await buildTree({ publishedOnly: false }));
   }
 
-  const roots = await cached<CategoryTreeNode[]>("categories:tree", 30_000, () => buildTree({ publishedOnly: true }));
-
-  return publicCache(NextResponse.json(roots));
+  return publicCache(NextResponse.json(await getPublicTree()));
 });
 
 /** Staff count drafts too; visitors only see what a category page will list. */

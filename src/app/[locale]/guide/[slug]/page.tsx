@@ -1,8 +1,7 @@
-import { cache } from "react";
-import { unstable_cache } from "next/cache";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { getGuidePost } from "@/server/articles";
 import { prisma } from "@/server/prisma";
 import { getTripSummaries } from "@/server/catalog";
 import { canonicalPath } from "@/lib/locales";
@@ -23,13 +22,7 @@ export async function generateStaticParams() {
 
 export const revalidate = 86400;
 
-const findPost = cache(
-  unstable_cache(
-    async (slug: string) => prisma.post.findFirst({ where: { slug, isPublished: true } }),
-    ["guide-post"],
-    { revalidate: 300 },
-  ),
-);
+const findPost = getGuidePost;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;

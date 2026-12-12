@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/server/auth";
 import { handler, httpError, readJson } from "@/server/http";
 import { prisma, withPrismaRetry } from "@/server/prisma";
+import { revalidateTripWeather } from "@/server/revalidate";
 import { parsePlacesInput, parseStoredWeather, remapDayPlaces, withClimate } from "@/server/weather/places";
 import { ensureTripPlaces, loadTripForWeather } from "@/server/weather/tripWeather";
 
@@ -61,5 +62,6 @@ export const PUT = handler(async (req: Request, ctx: Ctx) => {
     updatedAt: new Date().toISOString(),
   };
   await withPrismaRetry(() => prisma.trip.update({ where: { id: trip.id }, data: { weather } }));
+  revalidateTripWeather(trip.slug);
   return NextResponse.json(weather);
 });

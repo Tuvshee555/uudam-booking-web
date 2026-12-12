@@ -38,7 +38,7 @@ export function cleanStack(value: unknown): string {
 /** Browser noise nobody can fix: extensions, third-party scripts, a resize loop. */
 export function isBrowserNoise(message: string, source = ""): boolean {
   const text = `${message} ${source}`;
-  return /ResizeObserver loop|^Script error\.?$|chrome-extension:|moz-extension:|safari-extension:|Non-Error promise rejection captured|NEXT_REDIRECT|NEXT_NOT_FOUND/i.test(text.trim())
+  return /ResizeObserver loop|^Script error\.?$|chrome-extension:|moz-extension:|safari-extension:|Non-Error promise rejection captured|Java object is gone|NEXT_REDIRECT|NEXT_NOT_FOUND/i.test(text.trim())
     || message.trim() === "";
 }
 

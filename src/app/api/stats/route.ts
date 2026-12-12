@@ -2,6 +2,7 @@ import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { handler, json } from "@/server/http";
 import { getVisitorStats } from "@/server/visitorStats";
+import { flushPendingWrites } from "@/server/pendingWrites";
 
 /**
  * GET /api/stats — the office dashboard.
@@ -12,6 +13,8 @@ import { getVisitorStats } from "@/server/visitorStats";
  */
 export const GET = handler(async (req: Request) => {
   await requireAdmin(req);
+  // Views waiting on the notepad are part of today's numbers.
+  await flushPendingWrites();
 
   const now = new Date();
   const weekStart = new Date(now);

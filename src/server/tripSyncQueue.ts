@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { syncTripToChatbot, deleteTripFromChatbot, ChatbotSyncError, type ChatbotSyncReport } from "./chatbotTripSync";
 import { TRIP_INCLUDE } from "./tripInput";
+import { noteTripSyncDue } from "./siteState";
 import { deliveryPayload, foldSave, pendingEdits, retryDelayMinutes, syncSnapshot } from "@/lib/tripSyncEdits";
 
 type Row = Record<string, unknown>;
@@ -96,6 +97,7 @@ export async function deliverTripSync(id: string): Promise<boolean> {
       SET "sourceMetadata" = jsonb_set("sourceMetadata", '{websiteSyncPending}', ("sourceMetadata"->'websiteSyncPending') || ${JSON.stringify(update)}::jsonb)
       WHERE id=${id} AND "sourceMetadata"->'websiteSyncPending'->>'id'=${pending.id as string}`;
     console.error("Trip sync remains queued", id, failure.code, failure.status);
+    if (delay !== null) await noteTripSyncDue();
     return false;
   }
 }
@@ -104,6 +106,13 @@ async function release(id: string, pendingId: string) {
   await prisma.$executeRaw`UPDATE "Trip"
     SET "sourceMetadata" = jsonb_set("sourceMetadata", '{websiteSyncPending,claimedUntil}', 'null'::jsonb)
     WHERE id=${id} AND "sourceMetadata"->'websiteSyncPending'->>'id'=${pendingId}`;
+}
+
+/** Edits still waiting for another try. */
+export async function waitingTripSyncs(): Promise<number> {
+  const rows = await prisma.$queryRaw<Array<{ n: number }>>`SELECT COUNT(*)::int AS n FROM "Trip"
+    WHERE "sourceMetadata" ? 'websiteSyncPending' AND ("sourceMetadata"->'websiteSyncPending'->>'failedAt') IS NULL`;
+  return rows[0]?.n ?? 0;
 }
 
 /**

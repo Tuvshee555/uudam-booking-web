@@ -2,6 +2,7 @@ import type { BookingStatus, Prisma } from "@prisma/client";
 
 import { prisma, withPrismaRetry } from "@/server/prisma";
 import { checkInvoice } from "@/server/qpay";
+import { noteHoldDue } from "@/server/siteState";
 import { availability } from "@/lib/departures";
 import { hasMissingPassengerFare, lineTotal, resolvePrices, totalHeadcount } from "@/lib/pricing";
 import { dealDeparture } from "@/lib/dateDeals";
@@ -485,7 +486,10 @@ export async function setBookingStatus(
       },
     });
     return Object.assign(updated, { seatChange: await describeSeatChange(tx, found.departureId, before) });
-  }, SEAT_TRANSACTION), SEAT_RETRY);
+  }, SEAT_TRANSACTION), SEAT_RETRY).then(async (updated) => {
+    if (updated.status === "HELD") await noteHoldDue(updated.holdExpiresAt);
+    return updated;
+  });
 }
 
 /**

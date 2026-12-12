@@ -3,7 +3,8 @@ import { sendEmail } from "@/server/mail";
 import { SITE_URL } from "@/lib/siteUrl";
 import { buildTripHealthReport } from "@/server/tripHealthReport";
 import { retryDueTripSyncs } from "@/server/tripSyncQueue";
-import { expireStaleHolds } from "@/server/booking";
+import { flushPendingWrites } from "@/server/pendingWrites";
+import { releaseDueHolds } from "@/server/storefrontSweep";
 import { revalidateStorefront } from "@/server/revalidate";
 import { BRAND } from "@/lib/brand";
 
@@ -29,7 +30,7 @@ export const GET = handler(async (req: Request) => {
   // A secondary brand only moves its own cached pages to today; the sync queue, holds and the
   // health email are the primary brand's (one report, one owner of the shared rows).
   if (!BRAND.isPrimary) {
-    revalidateStorefront();
+    revalidateStorefront({ announce: false });
     return json({ brand: BRAND.key, refreshed: true });
   }
 
@@ -40,8 +41,10 @@ export const GET = handler(async (req: Request) => {
   // they show changes, so this is what moves "today" along: dates stored at
   // midnight UTC leave the calendar and cards now, ended sales lose their
   // badge. Holds that ran out go back on sale first.
-  const holds = await expireStaleHolds().catch((error) => { console.error("Hold sweep failed", error); return null; });
-  revalidateStorefront();
+  const holds = await releaseDueHolds().catch((error) => { console.error("Hold sweep failed", error); return null; });
+  revalidateStorefront({ announce: false });
+  // Page views and error lines waiting on the shared notepad, while the database is awake anyway.
+  const written = await flushPendingWrites();
   const report = await buildTripHealthReport();
   const to = process.env.ENQUIRY_NOTIFY_EMAIL || process.env.SMTP_USER;
   let emailed = false;
@@ -55,5 +58,5 @@ export const GET = handler(async (req: Request) => {
       html: `<p>Өнөөдрийн автомат шалгалтаар нийтэд харагдаж буй аяллуудад ${report.errors} алдаа, ${report.warnings} анхааруулга илэрлээ.</p><ul>${rows}</ul><p><a href="${site}/mn/admin/health">Бүгдийг харах</a></p>`,
     }).then(() => { emailed = true; }).catch((error) => console.error("Trip health email failed", error));
   }
-  return json({ errors: report.errors, warnings: report.warnings, fingerprint: report.fingerprint, emailed, sync, expiredHolds: holds?.expired ?? null });
+  return json({ errors: report.errors, warnings: report.warnings, fingerprint: report.fingerprint, emailed, sync, expiredHolds: holds?.length ?? null, written });
 });

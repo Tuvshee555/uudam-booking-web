@@ -4,15 +4,14 @@ import type { Prisma } from "@prisma/client";
 import { prisma, withPrismaRetry } from "@/server/prisma";
 import { TRIP_INCLUDE } from "@/server/tripInput";
 import { tripCountsByCategory } from "@/server/categoryCounts";
-import { cached } from "@/server/cache";
+import { pageData, TRIP_LISTS } from "@/server/pageData";
 import type { CategoryNode, Trip } from "@/types/trip";
 import { summaryFields } from "@/lib/publicTrip";
 import { brandPublicTrip } from "@/lib/brandTrip";
-import { brandSettings } from "@/server/siteSettings";
 import { BRAND } from "@/lib/brand";
 import { destinationCounts } from "@/lib/destinations";
 import { formatCategoryName } from "@/lib/tripDisplay";
-import { EMPTY_NAV, type SiteNav } from "@/lib/siteNav";
+import { type SiteNav } from "@/lib/siteNav";
 
 /**
  * Server-side reads of the public catalogue, shaped exactly like the API
@@ -118,23 +117,11 @@ async function loadSummaries(where: Prisma.TripWhereInput): Promise<Trip[]> {
 
 /**
  * Every published trip as a card-sized record — the catalogue, the home page,
- * the calendar and saved trips render from this. Read fresh for each render
- * (once per request): the page itself is what is cached, and a save
- * regenerates it. An in-memory copy here would outlive the save — the save
- * runs in another route's module instance (or another server) and can't
- * clear it — and the stale list would then be baked into the page for its
- * whole cache life.
+ * the calendar, saved trips and the public JSON API read this. Kept until a
+ * save expires it for every server at once (server/pageData.ts); an in-memory
+ * copy would outlive the save and be baked into pages.
  */
-export const getTripSummaries = cache((): Promise<Trip[]> => loadSummaries({ isPublished: true }));
-
-/**
- * The same list for the public JSON API, which answers far more requests than
- * pages render: kept 20 s per instance (a save on this instance clears it at
- * once), behind the CDN cache that route sets anyway.
- */
-export function getCachedTripSummaries(): Promise<Trip[]> {
-  return cached("trips:summaries", 20_000, () => loadSummaries({ isPublished: true }));
-}
+export const getTripSummaries = cache(pageData("trip-summaries", () => loadSummaries({ isPublished: true }), () => [TRIP_LISTS]));
 
 /**
  * A category plus every trip filed under it *or any descendant category* —
@@ -192,19 +179,24 @@ export async function getCategoryWithTrips(
   return { category, trips: await loadSummaries({ ...inCategory, isPublished: true }) };
 }
 
+/** The same for visitors, kept until a trip or category changes. */
+export const getPublicCategoryWithTrips = pageData("category-trips", (idOrSlug: string) => getCategoryWithTrips(idOrSlug), () => [TRIP_LISTS]);
+
 /**
  * Recent published testimonials for the homepage's reviews section — mixed
  * across trips rather than scoped to one, unlike the per-trip list a trip
  * page already renders from `trip.testimonials`. Capped at 9: this is a
  * trust signal, not an archive.
  */
-export async function getPublishedTestimonials(limit = 9) {
+export const getPublishedTestimonials = pageData("testimonials", loadTestimonials, () => [TRIP_LISTS]);
+
+async function loadTestimonials() {
   // Reviews were written about the primary brand: a secondary brand shows none (lib/brand.ts).
   if (!BRAND.testimonials) return [];
   const rows = await prisma.testimonial.findMany({
     where: { isPublished: true },
     orderBy: { createdAt: "desc" },
-    take: limit,
+    take: 9,
     select: {
       id: true,
       authorName: true,
@@ -220,17 +212,8 @@ export async function getPublishedTestimonials(limit = 9) {
   })[];
 }
 
-/** Mirrors GET /api/settings. Missing row (nothing set yet) is not an error. */
-export async function getSiteSettings(): Promise<{
-  tripNotice: string | null;
-  bankDetails: string | null;
-}> {
-  const row = brandSettings(await prisma.siteSettings.findUnique({ where: { id: "default" } }));
-  return { tripNotice: row?.tripNotice ?? null, bankDetails: row?.bankDetails ?? null };
-}
-
-/** Mirrors GET /api/categories/tree (the public read), including its orphan-promotion rule. */
-export async function getCategoryTree(): Promise<CategoryNode[]> {
+/** The categories as they are in the database now; pages use getCategoryTree below. */
+export async function loadCategoryTree(): Promise<CategoryNode[]> {
   const all = await prisma.category.findMany({
     select: {
       id: true,
@@ -275,6 +258,9 @@ export async function getCategoryTree(): Promise<CategoryNode[]> {
   return roots;
 }
 
+/** Mirrors GET /api/categories/tree (the public read), including its orphan-promotion rule. */
+export const getCategoryTree = cache(pageData("category-tree", loadCategoryTree, () => [TRIP_LISTS]));
+
 function flatten(nodes: CategoryNode[]): CategoryNode[] {
   return nodes.flatMap((node) => [node, ...flatten(node.children)]);
 }
@@ -298,12 +284,6 @@ export function siteNavFrom(trips: Trip[], categories: CategoryNode[]): SiteNav 
 }
 
 export async function getSiteNav(): Promise<SiteNav> {
-  try {
-    const [trips, categories] = await Promise.all([getTripSummaries(), getCategoryTree()]);
-    return siteNavFrom(trips, categories);
-  } catch (error) {
-    // The menu must never take a page down with it.
-    console.error("Site navigation unavailable:", error);
-    return EMPTY_NAV;
-  }
+  const [trips, categories] = await Promise.all([getTripSummaries(), getCategoryTree()]);
+  return siteNavFrom(trips, categories);
 }

@@ -1,21 +1,10 @@
 import { NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/prisma";
 import { optionalAdmin, requireAdmin } from "@/server/auth";
 import { handler, httpError, json, publicCache, readJson, safeText } from "@/server/http";
 import { slugify } from "@/server/tripInput";
+import { revalidateArticles } from "@/server/revalidate";
 import { uniqueKnowledgeSlug } from "@/server/contentSlugs";
-
-/**
- * The discover pages are cached for a day; this is the instant-refresh signal.
- * Route patterns, so a renamed article's old address is refreshed too. (A
- * literal path with "page" appended, as before, matched no cached page at all.)
- */
-function revalidateDiscoverPages() {
-  revalidatePath("/[locale]/discover", "page");
-  revalidatePath("/[locale]/discover/[slug]", "page");
-  revalidatePath("/sitemap.xml");
-}
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -92,7 +81,7 @@ export const PUT = handler(async (req: Request, ctx: Ctx) => {
     },
   });
 
-  revalidateDiscoverPages();
+  revalidateArticles();
 
   return json(article);
 });
@@ -106,6 +95,6 @@ export const DELETE = handler(async (req: Request, ctx: Ctx) => {
   if (!existing) throw httpError(404, "Мэдээлэл олдсонгүй");
 
   await prisma.knowledgeArticle.delete({ where: { id } });
-  revalidateDiscoverPages();
+  revalidateArticles();
   return json({ ok: true });
 });

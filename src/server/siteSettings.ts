@@ -1,4 +1,7 @@
+import { cache } from "react";
+
 import { prisma, withPrismaRetry } from "@/server/prisma";
+import { pageData } from "@/server/pageData";
 import { BRAND } from "@/lib/brand";
 import { brandCopy } from "@/lib/brandTrip";
 
@@ -10,11 +13,11 @@ import { brandCopy } from "@/lib/brandTrip";
  * intermittently fail the build with "Can't reach database server" on
  * exactly these new call sites. withPrismaRetry already exists for this
  * (see src/server/prisma.ts) but had only ever been wired into API routes.
+ *
+ * Kept until the settings are saved (server/pageData.ts).
  */
-export async function getSiteSettings() {
-  const row = await withPrismaRetry(() => prisma.siteSettings.findUnique({ where: { id: "default" } }));
-  return brandSettings(row);
-}
+export const getSiteSettings = cache(pageData("site-settings", async () =>
+  brandSettings(await withPrismaRetry(() => prisma.siteSettings.findUnique({ where: { id: "default" } }))), () => []));
 
 /* Facts that belong to the company, not the brand: the bank account holder and the numbers. */
 const SHARED_FACTS = new Set(["bankDetails", "contactPhone", "contactOtherPhones", "id", "updatedAt", "createdAt"]);

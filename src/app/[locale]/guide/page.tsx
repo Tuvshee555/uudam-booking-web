@@ -5,7 +5,7 @@ import { ArrowRight, Info } from "lucide-react";
 
 import PageHero from "@/components/site/PageHero";
 import { ChannelLink } from "@/components/site/channels";
-import { prisma, withPrismaRetry } from "@/server/prisma";
+import { getGuidePosts } from "@/server/articles";
 import { GUIDE_SECTIONS, GUIDE_UPDATED } from "@/lib/guideContent";
 import { fullDateTitle } from "@/lib/calendar";
 import { canonicalPath } from "@/lib/locales";
@@ -22,13 +22,7 @@ export const metadata: Metadata = {
 export const revalidate = 86400;
 
 export default async function GuideIndexPage() {
-  const posts = await withPrismaRetry(() =>
-    prisma.post.findMany({
-      where: { isPublished: true },
-      orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
-      select: { id: true, slug: true, title: true, excerpt: true, coverImage: true, publishedAt: true, createdAt: true },
-    }),
-  );
+  const posts = await getGuidePosts();
 
   return (
     <>

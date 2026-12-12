@@ -5,7 +5,7 @@ import { ulaanbaatarDay } from "@/lib/calendar";
 import { formatPhone } from "@/lib/contact";
 import { departureSchedule } from "@/lib/departureSchedule";
 import { SITE_URL } from "@/lib/siteUrl";
-import { getCachedTripSummaries } from "@/server/catalog";
+import { getTripSummaries } from "@/server/catalog";
 import { getContactPhones } from "@/server/contactPhones";
 import { clientIp, handler, rateLimit } from "@/server/http";
 
@@ -25,7 +25,7 @@ export const GET = handler(async (req: Request) => {
 
   const now = Date.now();
   const today = ulaanbaatarDay(now);
-  const [trips, { phone }] = await Promise.all([getCachedTripSummaries(), getContactPhones()]);
+  const [trips, { phone }] = await Promise.all([getTripSummaries(), getContactPhones()]);
   const rows = departureSchedule(trips, now, new URL(req.url).searchParams.get("dest"));
 
   const blank = HEADINGS.slice(1).map(() => null);

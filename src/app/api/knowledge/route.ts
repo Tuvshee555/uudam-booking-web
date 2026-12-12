@@ -1,21 +1,10 @@
 import { NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { handler, httpError, json, publicCache, readJson, safeText } from "@/server/http";
 import { slugify } from "@/server/tripInput";
+import { revalidateArticles } from "@/server/revalidate";
 import { uniqueKnowledgeSlug } from "@/server/contentSlugs";
-
-/**
- * The discover pages are cached for a day; this is the instant-refresh signal.
- * Route patterns, so a renamed article's old address is refreshed too. (A
- * literal path with "page" appended, as before, matched no cached page at all.)
- */
-function revalidateDiscoverPages() {
-  revalidatePath("/[locale]/discover", "page");
-  revalidatePath("/[locale]/discover/[slug]", "page");
-  revalidatePath("/sitemap.xml");
-}
 
 function toStringArray(value: unknown, max: number): string[] {
   if (!Array.isArray(value)) return [];
@@ -90,7 +79,7 @@ export const POST = handler(async (req: Request) => {
     },
   });
 
-  revalidateDiscoverPages();
+  revalidateArticles();
 
   return json(article, { status: 201 });
 });

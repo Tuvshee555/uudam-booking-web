@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { handler, httpError, json, publicCache, readJson, safeText } from "@/server/http";
-import { cached, invalidateCatalog } from "@/server/cache";
-import { revalidateAllTrips } from "@/server/revalidate";
+import { pageData, TRIP_LISTS } from "@/server/pageData";
+import { revalidateAllTrips, revalidateCatalogFilters } from "@/server/revalidate";
 import { slugify } from "@/server/tripInput";
 
 /**
@@ -26,6 +26,8 @@ async function listTags() {
   }));
 }
 
+const getPublicTags = pageData("tags", listTags, () => [TRIP_LISTS]);
+
 async function uniqueTagSlug(base: string) {
   let candidate = base;
   let counter = 2;
@@ -45,8 +47,7 @@ export const GET = handler(async (req: Request) => {
     return json(await listTags());
   }
 
-  const result = await cached("tags:list", 30_000, listTags);
-  return publicCache(NextResponse.json(result));
+  return publicCache(NextResponse.json(await getPublicTags()));
 });
 
 export const POST = handler(async (req: Request) => {
@@ -63,7 +64,7 @@ export const POST = handler(async (req: Request) => {
     data: { name, slug: await uniqueTagSlug(slugify(name, "tag")) },
   });
 
-  invalidateCatalog();
+  revalidateCatalogFilters();
 
   return json(await listTags(), { status: 201 });
 });

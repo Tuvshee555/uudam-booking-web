@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowRight, Sparkles } from "lucide-react";
 
 import PageHero from "@/components/site/PageHero";
-import { prisma, withPrismaRetry } from "@/server/prisma";
+import { getDiscoverArticles } from "@/server/articles";
 import { getTripSummaries } from "@/server/catalog";
 import { destinationCounts } from "@/lib/destinations";
 import { fullDateTitle } from "@/lib/calendar";
@@ -24,13 +24,7 @@ export const revalidate = 86400;
 
 export default async function DiscoverIndexPage() {
   const [articles, trips] = await Promise.all([
-    withPrismaRetry(() =>
-      prisma.knowledgeArticle.findMany({
-        where: { isPublished: true },
-        orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
-        select: { id: true, slug: true, title: true, excerpt: true, coverImage: true, facts: true, publishedAt: true, createdAt: true },
-      }),
-    ),
+    getDiscoverArticles(),
     getTripSummaries(),
   ]);
   const [lead, ...rest] = articles;

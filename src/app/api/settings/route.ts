@@ -1,11 +1,10 @@
-import { brandSettings } from "@/server/siteSettings";
+import { getSiteSettings } from "@/server/siteSettings";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/prisma";
 import { requireAdmin } from "@/server/auth";
 import { handler, httpError, json, publicCache, readJson, safeText } from "@/server/http";
 import { cleanPhoneInput } from "@/lib/contact";
-import { cached, invalidate } from "@/server/cache";
 import { revalidateStorefront } from "@/server/revalidate";
 import { parseAboutValues } from "@/lib/aboutContent";
 import { parseFaqs, parseHeroImages, parseTermsSections, parseTrustFacts } from "@/lib/siteContent";
@@ -14,9 +13,8 @@ import { parseFaqs, parseHeroImages, parseTermsSections, parseTrustFacts } from 
  * GET /api/settings — public. Just the fields the storefront needs to render.
  */
 export const GET = handler(async () => {
-  const settings = await cached("settings:default", 30_000, async () => {
-    const row = brandSettings(await prisma.siteSettings.findUnique({ where: { id: "default" } }));
-    return {
+  const row = await getSiteSettings();
+  const settings = {
       tripNotice: row?.tripNotice ?? null,
       bankDetails: row?.bankDetails ?? null,
       aboutHeroTitle: row?.aboutHeroTitle ?? null,
@@ -42,8 +40,7 @@ export const GET = handler(async () => {
       trustPhoneText: row?.trustPhoneText ?? null,
       contactPhone: row?.contactPhone ?? null,
       contactOtherPhones: row?.contactOtherPhones ?? null,
-    };
-  });
+  };
 
   return publicCache(NextResponse.json(settings));
 });
@@ -143,7 +140,6 @@ export const PUT = handler(async (req: Request) => {
     update: data,
   });
 
-  invalidate("settings");
   // Home hero, FAQ, trust facts, about and terms copy, the trip notice and bank
   // details: pages across the whole site read these, and are cached for a day.
   revalidateStorefront();

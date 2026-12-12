@@ -12,6 +12,8 @@ import { typicalForDate } from "./climate";
 import { detectPlaces, parseStoredWeather, resolveDayPlaces, withClimate } from "./places";
 import { buildWeatherText } from "./text";
 import { departureDateKey } from "@/lib/departureDate";
+import { revalidateTripWeather } from "@/server/revalidate";
+import { getTripRow, getTripSlugs } from "@/server/tripRow";
 
 /** The agency's own calendar — departures are dated in Ulaanbaatar time. */
 const HOME_TIMEZONE = "Asia/Ulaanbaatar";
@@ -55,12 +57,34 @@ async function loadTrip(where: { id?: string; slug?: string; sourceTripId?: stri
 }
 
 async function saveWeather(tripId: string, weather: StoredTripWeather) {
-  await withPrismaRetry(() =>
-    prisma.trip.update({ where: { id: tripId }, data: { weather: weather as object } }),
+  const { slug } = await withPrismaRetry(() =>
+    prisma.trip.update({ where: { id: tripId }, data: { weather: weather as object }, select: { slug: true } }),
   );
+  revalidateTripWeather(slug);
+}
+
+/**
+ * The trip for a visitor's weather card or the bot, from the kept page rows (server/tripRow.ts),
+ * so it costs no query. Null when the row is not a public one or its places still have to be
+ * worked out and stored: then the trip is read from the database (loadTripForWeather).
+ */
+export async function keptTripForWeather(key: { slug?: string; sourceTripId?: string }): Promise<LoadedTrip | null> {
+  const slug = key.slug ?? (await getTripSlugs()).find((trip) => trip.sourceTripId === key.sourceTripId)?.slug;
+  const row = slug ? await getTripRow(slug) : null;
+  if (!row?.isPublished) return null;
+  const stored = parseStoredWeather(row.weather);
+  if (!stored || needsDetection(stored) || !stored.places.every((place) => place.climate)) return null;
+  return { ...row, departures: row.departures.map(({ startDate, status }) => ({ startDate: new Date(startDate), status })) } as unknown as LoadedTrip;
 }
 
 const DETECTION_RETRY_MS = 6 * 3600_000;
+
+function needsDetection(stored: StoredTripWeather): boolean {
+  const failedLongAgo = stored.error && Date.now() - Date.parse(stored.updatedAt) > DETECTION_RETRY_MS && stored.source === "auto";
+  // Auto detections made before day mapping existed are upgraded once.
+  const missingDayMap = stored.source === "auto" && stored.places.length > 0 && !stored.dayPlaces && !stored.error;
+  return Boolean(failedLongAgo || missingDayMap);
+}
 
 /**
  * The trip's stored places + day map, detecting them on first use (or when
@@ -73,11 +97,7 @@ export async function ensureTripPlaces(
   { redetect = false, throwOnError = false } = {},
 ): Promise<StoredTripWeather> {
   const stored = parseStoredWeather(trip.weather);
-  const failedLongAgo =
-    stored?.error && Date.now() - Date.parse(stored.updatedAt) > DETECTION_RETRY_MS && stored.source === "auto";
-  // Auto detections made before day mapping existed are upgraded once.
-  const missingDayMap = stored?.source === "auto" && stored.places.length > 0 && !stored.dayPlaces && !stored.error;
-  if (stored && !redetect && !failedLongAgo && !missingDayMap) {
+  if (stored && !redetect && !needsDetection(stored)) {
     if (stored.places.every((p) => p.climate)) return stored;
     const places = await withClimate(stored.places);
     const next = { ...stored, places, updatedAt: new Date().toISOString() };
