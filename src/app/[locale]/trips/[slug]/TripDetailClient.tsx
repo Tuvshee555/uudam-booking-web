@@ -33,6 +33,7 @@ import { canonicalPath } from "@/lib/locales";
 import { categoryHref } from "@/lib/siteNav";
 import { parseMediaItems } from "@/lib/media";
 import { splitHealthCheckup } from "@/lib/healthCheckup";
+import { withoutFileRemarks } from "@/lib/printSheet";
 import { declaredHotelProfiles, hotelLinkTargets, stayHotelSection, type HotelProfile } from "@/lib/hotelLinks";
 import { pricedHotelOptions } from "@/lib/tripPriceOptions";
 import Breadcrumbs from "@/components/site/Breadcrumbs";
@@ -48,6 +49,7 @@ import ShareButton from "@/components/trip/ShareButton";
 import SaveButton from "@/components/trip/SaveButton";
 import DownloadTripButton from "@/components/trip/DownloadTripButton";
 import HealthCheckupSection from "@/components/trip/HealthCheckupSection";
+import TripPrintSheet from "@/components/trip/TripPrintSheet";
 import ItineraryTimeline from "@/components/trip/ItineraryTimeline";
 import PricingSection from "@/components/trip/PricingSection";
 import SectionNav, { type PageSection } from "@/components/trip/SectionNav";
@@ -311,7 +313,17 @@ function TripDetailClientInner({
   );
 
   return (
-    <article className="pb-10">
+    <article className="pb-10" data-has-print-sheet>
+      {/* The downloaded PDF. Printing hides everything else of this article. */}
+      <TripPrintSheet
+        trip={trip}
+        title={title}
+        facts={[duration ?? "", places.map((place) => place.label).join(", "), categoryNames.map((category) => formatCategoryName(category.categoryName)).join(", "), trip.transport.join(", ")]}
+        about={checkup.about}
+        checkupLists={checkup.lists}
+        hotels={hotelProfiles.map((hotel) => hotel.name)}
+        notes={[...siteNoticeLines, ...trip.importantNotes]}
+      />
       <div className="site-container pt-6 lg:pt-8">
         <Breadcrumbs
           items={[
@@ -485,7 +497,7 @@ function TripDetailClientInner({
                 )) : (
                   <p className="flex items-start gap-2.5 rounded-xl border border-border bg-card p-6 text-[15px] leading-relaxed text-foreground">
                     <BedDouble className="mt-0.5 h-5 w-5 shrink-0 text-gold-text" aria-hidden="true" />
-                    {trip.hotel}
+                    {withoutFileRemarks(trip.hotel ?? "")}
                   </p>
                 )}
                 {/* Older trip-level hotel photos that belong to no one card above. */}

@@ -12,7 +12,9 @@ import { cn } from "@/lib/utils";
  * (bounded) until they have arrived before opening the print dialog.
  */
 function loadEveryImage(timeoutMs: number): Promise<void> {
-  const images = Array.from(document.images);
+  // A trip page prints only its compact sheet, so only its photos are needed.
+  const sheet = document.querySelectorAll<HTMLImageElement>("[data-print-sheet] img");
+  const images = sheet.length ? Array.from(sheet) : Array.from(document.images);
   for (const image of images) {
     if (image.loading === "lazy") image.loading = "eager";
   }
@@ -34,9 +36,8 @@ function loadEveryImage(timeoutMs: number): Promise<void> {
 /**
  * Opens the browser's print dialog, where every platform offers "Save as PDF"
  * (iOS: Share → Print → pinch out; Android/desktop: destination "Save as
- * PDF"). The print stylesheet in globals.css strips the site chrome so what
- * comes out is the trip itself — photos, day-by-day plan and prices — which
- * is the thing customers actually forward to each other.
+ * PDF"). What comes out is TripPrintSheet: a few pages with the prices, the
+ * day-by-day plan and three photos, which customers forward to each other.
  */
 export default function DownloadTripButton({ className }: { className?: string }) {
   const [preparing, setPreparing] = useState(false);

@@ -538,6 +538,26 @@
   body {
     background: #fff !important;
   }
+
+  /* A trip prints its compact sheet (components/trip/TripPrintSheet.tsx), not the web page. */
+  [data-has-print-sheet] > :not([data-print-sheet]) {
+    display: none !important;
+  }
+
+  /* No room left for the fixed header and the phone bar, and no tinted page around the sheet. */
+  .site-theme:has([data-print-sheet]) {
+    min-height: 0 !important;
+    background: #fff !important;
+  }
+
+  .site-theme:has([data-print-sheet]) main,
+  [data-has-print-sheet] {
+    padding: 0 !important;
+  }
+
+  .site-theme:has([data-print-sheet]) main ~ * {
+    display: none !important;
+  }
 }
 
 @page {
