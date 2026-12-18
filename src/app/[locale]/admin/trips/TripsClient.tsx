@@ -29,6 +29,7 @@ import { LIVE_QUERY } from "@/hooks/useAdminSummary";
 import { useCategoryTree } from "@/hooks/useTrips";
 import { useTripHealth } from "@/hooks/useTripHealth";
 import { Button } from "@/components/ui/button";
+import { DownloadAllTripsButton } from "@/components/admin/DownloadAllTripsButton";
 import { departureDateKey } from "@/lib/departureDate";
 import { nextBookableDeparture, startingPrice, upcomingDepartures } from "@/lib/departures";
 import { applyDateDeals } from "@/lib/dateDeals";
@@ -254,12 +255,15 @@ export default function TripsClient() {
         title="Аялалууд"
         description="Сайт дээрх бүх аялал. «Сайтад харагдана» унтраалгаар нийтлэх эсвэл нуух, «Онцлох» унтраалгаар нүүр хуудсанд гаргана. Үнэ, огноо, хөтөлбөрийг «Засах» дотроос өөрчилнө."
         actions={
-          <Button asChild>
-            <Link href={`${admin}/trips/new`}>
-              <Plus />
-              Шинэ аялал нэмэх
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <DownloadAllTripsButton />
+            <Button asChild>
+              <Link href={`${admin}/trips/new`}>
+                <Plus />
+                Шинэ аялал нэмэх
+              </Link>
+            </Button>
+          </div>
         }
       />
 
