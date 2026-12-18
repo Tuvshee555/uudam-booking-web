@@ -32,6 +32,16 @@ export function pricingDateRows(groups: readonly PricingGroup[]): PricingDateRow
   });
 }
 
+/**
+ * A date has one price box on the site. With several hotels or packages it holds the cheapest one's fares, as the bot
+ * quotes it: writing whichever option was just edited put a dearer hotel's price on the date (2026-12-18).
+ */
+export function cheapestOnDate<T extends PricingGroup>(groups: readonly T[], date: string): T | null {
+  const onDate = groups.filter((group) => pricingDates(group).includes(date));
+  const priced = onDate.filter((group) => typeof group.adult_price === "number" && group.adult_price > 0);
+  return priced.sort((left, right) => Number(left.adult_price) - Number(right.adult_price))[0] ?? onDate[0] ?? null;
+}
+
 // Editing one date must not change the other departures that shared its old fare.
 export function patchPricingDate<T extends PricingGroup>(groups: readonly T[], row: PricingDateRow, patch: Partial<T>): T[] {
   const group = groups[row.groupIndex];

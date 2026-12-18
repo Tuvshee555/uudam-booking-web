@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pricingDates, pricingDateRows, patchPricingDate, reconcilePricingDates, renamePricingDate, passengerPricingRows, passengerName } from "../src/lib/adminDatePricing.ts";
+import { pricingDates, pricingDateRows, patchPricingDate, reconcilePricingDates, renamePricingDate, passengerPricingRows, passengerName, cheapestOnDate } from "../src/lib/adminDatePricing.ts";
 
 test("age is displayed separately without rewriting stored names or custom categories", () => {
   const row = { label: "Хүүхэд 4-12 нас", age_range: "4-12 нас" };
@@ -101,4 +101,15 @@ test("a group labelled with its own date still counts as the same option", () =>
     { dates: ["2099-02-15"], label: "Deluxe", adult_price: 200 },
   ];
   assert.deepEqual(sameOptionDates(groups, groups[0]), ["2099-02-01", "2099-02-08"]);
+});
+
+test("a date with several hotels takes its price box from the cheapest one, not the one edited", () => {
+  const groups = [
+    { dates: ["2098-02-17"], hotel: "Alfa", adult_price: 3100000 },
+    { dates: ["2098-02-17"], hotel: "Beta", adult_price: 3900000 },
+    { dates: ["2098-02-24"], hotel: "Beta", adult_price: 2000000 },
+  ];
+  assert.equal(cheapestOnDate(groups, "2098-02-17").adult_price, 3100000);
+  assert.equal(cheapestOnDate([{ dates: ["2098-02-17"] }], "2098-02-17").adult_price, undefined);
+  assert.equal(cheapestOnDate(groups, "2098-03-01"), null);
 });

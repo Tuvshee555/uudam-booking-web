@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { pricingDateRows, pricingDates, patchPricingDate, renamePricingDate, passengerPricingRows, passengerName, applyFaresToSameOption, sameOptionDates, type PricingGroup } from "@/lib/adminDatePricing";
+import { pricingDateRows, pricingDates, patchPricingDate, renamePricingDate, passengerPricingRows, passengerName, applyFaresToSameOption, sameOptionDates, cheapestOnDate, type PricingGroup } from "@/lib/adminDatePricing";
 import { formatMnt } from "@/lib/pricing";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -68,20 +68,21 @@ export default function DatePricingEditor({ metadata, departures, defaultPrice, 
   const departure = departures[depIndex];
   const currency = String(group.currency || "MNT");
 
+  // The date's own price box follows its cheapest option, not the one being edited.
+  function dateFares(list: PricingGroup[], date: string) {
+    const cheapest = cheapestOnDate(list, date);
+    const bands = cheapest ? passengerPricingRows(cheapest) : [];
+    return { price: amount(cheapest?.adult_price), childPrice: amount(bands.find((row) => !infant(row))?.price), infantPrice: amount(bands.find(infant)?.price) };
+  }
+
   function update(patch: PricingGroup) {
     const nextGroups = patchPricingDate(groups, selected, patch);
     const nextIndex = selected.groupIndex + (pricingDates(group).length > 1 && selected.date ? 1 : 0);
     setSelection(`${selected.date}|${nextIndex}`);
     let nextDepartures = departures;
     if (departure && ("adult_price" in patch || "passenger_prices" in patch)) {
-      const bands = (patch.passenger_prices as PricingGroup[] | undefined) || passengers;
-      const child = bands.find((row) => !infant(row));
-      const baby = bands.find(infant);
-      nextDepartures = departures.map((dep, index) => index === depIndex ? {
-        ...dep,
-        ...(Object.hasOwn(patch, "adult_price") ? { price: amount(patch.adult_price) } : {}),
-        ...(Object.hasOwn(patch, "passenger_prices") ? { childPrice: amount(child?.price), infantPrice: amount(baby?.price) } : {}),
-      } : dep);
+      const fares = dateFares(nextGroups, selected.date);
+      nextDepartures = departures.map((dep, index) => index === depIndex ? { ...dep, ...fares } : dep);
     }
     onChange({ ...metadata, price_groups: nextGroups }, nextDepartures);
   }
@@ -115,7 +116,7 @@ export default function DatePricingEditor({ metadata, departures, defaultPrice, 
     });
     const touched = new Set(sameOptionDates(groups, group));
     onChange({ ...metadata, price_groups: nextGroups }, departures.map((dep) => touched.has(dep.startDate)
-      ? { ...dep, price: amount(group.adult_price), childPrice: amount(child?.price), infantPrice: amount(baby?.price) }
+      ? { ...dep, ...dateFares(nextGroups, dep.startDate) }
       : dep));
   }
 
