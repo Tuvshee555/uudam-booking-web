@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import PageHero from "@/components/site/PageHero";
+import { Download } from "lucide-react";
 import CatalogBrowser from "@/components/catalog/CatalogBrowser";
 import CatalogSkeleton from "@/components/catalog/CatalogSkeleton";
 import { getTripSummaries } from "@/server/catalog";
@@ -40,7 +41,17 @@ export default async function TripsPage() {
         eyebrow="Аяллын каталог"
         title="Бүх аялал"
         lede={`${trips.length} аяллын багц, ${places.length} чиглэл. Чиглэл, хөдлөх сар, үнэ, хугацаагаар шүүж өөрт тохирохоо олоорой.`}
-      />
+      >
+        {/* A real link: Messenger's in-app browser does not save files built on the page. */}
+        <a
+          href="/api/departures/schedule"
+          download
+          className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-card px-5 text-sm font-semibold text-foreground transition-colors hover:border-foreground/30 focus-ring"
+        >
+          <Download className="h-4 w-4" aria-hidden="true" />
+          Бүх аялал татах (Excel)
+        </a>
+      </PageHero>
       <Suspense fallback={<CatalogSkeleton />}>
         <CatalogBrowser initialTrips={trips} prices={prices} now={now} currentYear={Number(ulaanbaatarDay(now).slice(0, 4))} />
       </Suspense>

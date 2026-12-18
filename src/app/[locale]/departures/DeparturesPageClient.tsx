@@ -173,7 +173,7 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
               className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-card px-4 text-[13px] font-semibold text-foreground transition-colors hover:border-foreground/30 focus-ring"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
-              Хуваарь татах (Excel)
+              Бүх аялал татах (Excel)
             </a>
           )}
           <div className="flex items-center gap-2">

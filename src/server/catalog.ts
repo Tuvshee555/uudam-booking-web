@@ -8,6 +8,7 @@ import { pageData, TRIP_LISTS } from "@/server/pageData";
 import type { CategoryNode, Trip } from "@/types/trip";
 import { summaryFields } from "@/lib/publicTrip";
 import { brandPublicTrip } from "@/lib/brandTrip";
+import { slimPriceRows, type ExportTrip } from "@/lib/departuresExport";
 import { BRAND } from "@/lib/brand";
 import { destinationCounts } from "@/lib/destinations";
 import { formatCategoryName } from "@/lib/tripDisplay";
@@ -122,6 +123,45 @@ async function loadSummaries(where: Prisma.TripWhereInput): Promise<Trip[]> {
  * copy would outlive the save and be baked into pages.
  */
 export const getTripSummaries = cache(pageData("trip-summaries", () => loadSummaries({ isPublished: true }), () => [TRIP_LISTS]));
+
+/** What the public «Бүх аялал» file reads: every published trip with its bookable dates, at this brand's fares. */
+async function loadScheduleTrips(): Promise<ExportTrip[]> {
+  const rows = await withPrismaRetry(() =>
+    prisma.trip.findMany({
+      where: { isPublished: true },
+      select: {
+        id: true, slug: true, title: true, isPublished: true, hotel: true, durationDays: true, durationNights: true,
+        price: true, childPrice: true, infantPrice: true,
+        departures: {
+          where: { startDate: { gte: new Date(Date.now() - PAST_GRACE_MS) }, status: { notIn: ["CANCELLED", "DEPARTED", "PAUSED"] } },
+          orderBy: { startDate: "asc" },
+          select: { startDate: true, endDate: true, status: true, seatsLeft: true, seatsTotal: true, price: true, childPrice: true, infantPrice: true, salePrice: true },
+        },
+      },
+    }),
+  );
+  if (!rows.length) return [];
+  const ids = rows.map((row) => row.id);
+  // Only the two keys the file needs: sourceMetadata can be hundreds of kilobytes a trip.
+  const metadataRows = await withPrismaRetry(() =>
+    prisma.$queryRaw<{ id: string; metadata: Record<string, unknown> | null }[]>`
+      SELECT id, jsonb_strip_nulls(jsonb_build_object(
+        'transport_type', "sourceMetadata"->'transport_type',
+        'price_groups', "sourceMetadata"->'price_groups'
+      )) AS metadata
+      FROM "Trip" WHERE id = ANY(${ids})`,
+  );
+  const metadata = new Map(metadataRows.map((row) => [row.id, row.metadata]));
+  // Only the few fields a line prints are kept: the cached copy stays small.
+  return rows.map((row) => {
+    const kind = metadata.get(row.id) ?? {};
+    const trip = brandPublicTrip({ ...row, sourceMetadata: null });
+    return { ...trip, sourceMetadata: { transport_type: kind.transport_type, price_groups: slimPriceRows(kind.price_groups) } };
+  });
+}
+
+/** Kept like the trip lists: a download does not wake the database until a save changes a trip. */
+export const getScheduleTrips = pageData("schedule-trips", loadScheduleTrips, () => [TRIP_LISTS]);
 
 /**
  * A category plus every trip filed under it *or any descendant category* —

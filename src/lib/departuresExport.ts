@@ -12,6 +12,8 @@ type Row = Record<string, unknown>;
 export type ExportDeparture = {
   startDate: Date | string; endDate: Date | string | null; status: string; seatsLeft: number | null; seatsTotal: number | null;
   price: number | null; childPrice: number | null; infantPrice: number | null; salePrice: number | null;
+  /** Set once a date's sale is applied (dateDeals.ts): the regular fare the sale replaced. */
+  originalPrice?: number | null;
 };
 export type ExportTrip = {
   slug: string; title: string; isPublished: boolean; hotel: string | null; durationDays: number; durationNights: number;
@@ -27,7 +29,7 @@ export const STATE_LABELS: Record<DateState, string> = {
 export type ExportLine = {
   kind: TravelKind; kindLabel: string; day: string; weekday: string; returnDay: string; title: string; duration: string;
   state: DateState; seatsLeft: number | null; seatsTotal: number | null; adult: number | null; child: number | null;
-  infant: number | null; sale: number | null; options: string; hotel: string; visible: boolean; missing: string; path: string;
+  infant: number | null; sale: number | null; regular: number | null; options: string; hotel: string; visible: boolean; missing: string; path: string;
 };
 export type MissingLine = { title: string; kindLabel: string; visible: boolean; missing: string; path: string };
 
@@ -67,10 +69,23 @@ function rowInfant(group: Row): number | null {
   return fare(band?.price) ?? fare(group.infant_price);
 }
 
+/** One line in one cell: two choices are named, more are given as their lowest and highest fare. */
 function optionsText(groups: Row[]): string {
   const priced = groups.filter((group) => fare(group.adult_price) !== null);
-  if (new Set(priced.map((group) => group.adult_price)).size < 2) return "";
-  return priced.map((group) => `${String(group.hotel || group.label || "сонголт")}: ${Number(group.adult_price).toLocaleString("en-US")}`).join(" · ");
+  const amounts = priced.map((group) => Number(group.adult_price));
+  if (new Set(amounts).size < 2) return "";
+  const money = (value: number) => value.toLocaleString("en-US");
+  if (priced.length > 2) return `${money(Math.min(...amounts))}–${money(Math.max(...amounts))} (${priced.length} сонголт)`;
+  return priced.map((group) => `${String(group.hotel || group.label || "сонголт")}: ${money(Number(group.adult_price))}`).join(" · ");
+}
+
+/** The price rows cut down to what a line reads, for a cached copy of every trip. */
+export function slimPriceRows(value: unknown) {
+  return rows(value).map((group) => ({
+    dates: group.dates, hotel: group.hotel, adult_price: group.adult_price, infant_price: group.infant_price,
+    infant_price_free: group.infant_price_free, note: group.note,
+    passenger_prices: rows(group.passenger_prices).filter((entry) => /нярай/iu.test(String(entry.label || ""))),
+  }));
 }
 
 export function departuresExport(trips: ExportTrip[], now: number) {
@@ -102,6 +117,7 @@ export function departuresExport(trips: ExportTrip[], now: number) {
         title, duration: formatTripDuration(trip.durationDays, trip.durationNights),
         state, seatsLeft: departure.seatsLeft, seatsTotal: departure.seatsTotal,
         adult, child, infant, sale: sale !== null && adult !== null && sale < adult ? sale : null,
+        regular: adult !== null && (departure.originalPrice ?? 0) > adult ? departure.originalPrice! : null,
         options: optionsText(groups), hotel, visible: trip.isPublished, path,
         missing: [
           adult === null && "үнэ", child === null && "хүүхдийн үнэ", infant === null && "нярайн үнэ", !hotel && "буудал",

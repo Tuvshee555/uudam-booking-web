@@ -43,6 +43,15 @@ test("a bare 0 is not a free infant, and a full date with seats typed in is flag
   assert.equal(free[0].infant, 0);
 });
 
+test("many price choices fit one line, and a sale keeps the regular fare beside it", () => {
+  const groups = [1, 2, 3].map((n) => ({ dates: ["2030-02-01"], hotel: `Буудал ${n}`, adult_price: n * 2000 }));
+  const [line] = departuresExport([trip("A", "direct_flight", [departure("2030-02-01", { price: 3000, originalPrice: 5000 })], {
+    sourceMetadata: { transport_type: "direct_flight", price_groups: groups },
+  })], NOW).direct;
+  assert.equal(line.options, "2,000–6,000 (3 сонголт)");
+  assert.deepEqual([line.adult, line.regular], [3000, 5000]);
+});
+
 test("what is missing is listed once per trip; a hidden trip with no date ahead is left alone", () => {
   const { missing } = departuresExport([
     trip("A", "direct_flight", [departure("2030-02-01"), departure("2030-02-08")], { hotel: "", infantPrice: null }),
