@@ -1,65 +1,49 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { departuresExport } from "../src/lib/departuresExport.ts";
+import { calmTitle, departuresExport, mainPlace } from "../src/lib/departuresExport.ts";
 
 const NOW = Date.parse("2030-01-10T04:00:00Z");
-const departure = (day, extra = {}) => ({ startDate: `${day}T00:00:00Z`, endDate: null, status: "OPEN", seatsLeft: null, seatsTotal: null, price: null, childPrice: null, infantPrice: null, salePrice: null, ...extra });
-const trip = (title, type, departures, extra = {}) => ({
-  slug: title, title, isPublished: true, hotel: "Туршилтын буудал", durationDays: 3, durationNights: 2,
-  price: 5000, childPrice: 4000, infantPrice: 1000, sourceMetadata: { transport_type: type }, departures, ...extra,
-});
+const departure = (day, extra = {}) => ({ startDate: `${day}T00:00:00Z`, status: "OPEN", seatsLeft: null, ...extra });
+const trip = (title, transportType, departures) => ({ title, transportType, departures });
 
-test("every date from today, split by how the trip travels, with its state", () => {
-  const report = departuresExport([
-    trip("A", "direct_flight", [departure("2030-01-09"), departure("2030-02-02", { status: "CANCELLED" }), departure("2030-02-01", { seatsLeft: 0 })]),
-    trip("B", "land_flight", [departure("2030-02-01", { status: "ALMOST_FULL", seatsLeft: 3 })], { isPublished: false }),
-    trip("C", undefined, [departure("2030-02-01", { status: "PAUSED" })]),
-  ], NOW);
-  assert.deepEqual(report.direct.map((line) => [line.day, line.state]), [["2030-02-01", "full"], ["2030-02-02", "cancelled"]]);
-  assert.deepEqual(report.land.map((line) => [line.state, line.visible, line.seatsLeft]), [["few", false, 3]]);
-  assert.deepEqual(report.other.map((line) => [line.state, line.kindLabel]), [["paused", "Төрөл бөглөөгүй"]]);
-});
-
-test("the date's own price rows give the infant fare and the price choices", () => {
-  const groups = [
-    { dates: ["2030-02-01"], hotel: "Нэг", adult_price: 7000, infant_price: 1500 },
-    { dates: ["2030-02-01"], hotel: "Хоёр", adult_price: 8000 },
-  ];
-  const [line] = departuresExport([trip("A", "direct_flight", [departure("2030-02-01")], {
-    infantPrice: null, sourceMetadata: { transport_type: "direct_flight", price_groups: groups },
-  })], NOW).direct;
-  assert.equal(line.infant, 1500);
-  assert.equal(line.options, "Нэг: 7,000 · Хоёр: 8,000");
-});
-
-test("a bare 0 is not a free infant, and a full date with seats typed in is flagged", () => {
-  const [bare] = departuresExport([trip("A", "direct_flight", [departure("2030-02-01", { status: "SOLD_OUT", seatsLeft: 6 })], { infantPrice: 0 })], NOW).direct;
-  assert.equal(bare.infant, null);
-  assert.match(bare.missing, /дүүрсэн ч 6 суудал бичээтэй/);
-  const free = departuresExport([trip("B", "direct_flight", [departure("2030-02-01")], {
-    infantPrice: 0, sourceMetadata: { transport_type: "direct_flight", price_groups: [{ dates: ["2030-02-01"], passenger_prices: [{ label: "Нярай", price: 0, note: "Үнэгүй" }] }] },
-  })], NOW).direct;
-  assert.equal(free[0].infant, 0);
-});
-
-test("many price choices fit one line, and a sale keeps the regular fare beside it", () => {
-  const groups = [1, 2, 3].map((n) => ({ dates: ["2030-02-01"], hotel: `Буудал ${n}`, adult_price: n * 2000 }));
-  const [line] = departuresExport([trip("A", "direct_flight", [departure("2030-02-01", { price: 3000, originalPrice: 5000 })], {
-    sourceMetadata: { transport_type: "direct_flight", price_groups: groups },
-  })], NOW).direct;
-  assert.equal(line.options, "2,000–6,000 (3 сонголт)");
-  assert.deepEqual([line.adult, line.regular], [3000, 5000]);
-});
-
-test("what is missing is listed once per trip; a hidden trip with no date ahead is left alone", () => {
-  const { missing } = departuresExport([
-    trip("A", "direct_flight", [departure("2030-02-01"), departure("2030-02-08")], { hotel: "", infantPrice: null }),
-    trip("B", "direct_flight", []),
-    trip("C", "direct_flight", [], { isPublished: false }),
-  ], NOW);
-  assert.deepEqual(missing.map((line) => [line.title, line.missing]), [
-    ["A", "Нярайн үнэ (2 огноо); Буудал; Үлдсэн суудлын тоо (2 огноо)"],
-    ["B", "Ирэх гарах өдөр алга"],
+test("a trip is one line with its bookable days from today, in order, each with its seats", () => {
+  const { places } = departuresExport([trip("A", "direct_flight", [
+    departure("2030-02-04", { status: "SOLD_OUT", seatsLeft: 6 }),
+    departure("2030-01-09"),
+    departure("2030-02-01", { seatsLeft: 20 }),
+    departure("2030-02-02", { seatsLeft: 5 }),
+    departure("2030-02-03", { status: "ALMOST_FULL" }),
+    departure("2030-02-05", { seatsLeft: 0 }),
+    departure("2030-02-06"),
+    departure("2030-02-07", { status: "CANCELLED" }),
+    departure("2030-02-08", { status: "PAUSED" }),
+  ])], NOW);
+  assert.deepEqual(places.map((place) => place.label), ["Бусад"]);
+  assert.deepEqual(places[0].trips[0].dates.map((date) => [date.day.slice(5), date.state, date.note]), [
+    ["02-01", "open", "20 суудал"], ["02-02", "few", "5 суудал"], ["02-03", "few", "цөөн"],
+    ["02-04", "full", "дүүрсэн"], ["02-05", "full", "дүүрсэн"], ["02-06", "open", "суудалтай"],
   ]);
+});
+
+test("direct flights come first, a trip with nothing ahead is left out, and a day sold twice shows open seats", () => {
+  const { places } = departuresExport([
+    trip("B", "land", [departure("2030-02-01")]),
+    trip("C", undefined, [departure("2030-02-01")]),
+    trip("D", "direct_flight", [departure("2030-02-01", { status: "SOLD_OUT" }), departure("2030-02-01", { seatsLeft: 8 })]),
+    trip("E", "land_flight", [departure("2030-01-01")]),
+  ], NOW);
+  assert.deepEqual(places[0].trips.map((line) => [line.title, line.kind]), [["D", "direct"], ["B", "land"], ["C", "none"]]);
+  assert.deepEqual(places[0].trips[0].dates.map((date) => date.note), ["8 суудал"]);
+});
+
+test("Inner Mongolia is the listed place only when a trip goes nowhere else", () => {
+  assert.equal(mainPlace([{ key: "inner-mongolia" }, { key: "x" }]).key, "x");
+  assert.equal(mainPlace([{ key: "inner-mongolia" }]).key, "inner-mongolia");
+  assert.equal(mainPlace([]), undefined);
+});
+
+test("a title typed in capitals is calmed; numbers keep their dash", () => {
+  assert.equal(calmTitle("ТУРШИЛТ-ЖИШЭЭ ХОТЫН АЯЛАЛ"), "Туршилт – Жишээ хотын аялал");
+  assert.equal(calmTitle("УБ - Жишээ 12-р сарын аялал ( МИАТ )"), "УБ – Жишээ 12-р сарын аялал (МИАТ)");
 });

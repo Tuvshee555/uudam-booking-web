@@ -33,7 +33,7 @@ export const DESTINATIONS: Destination[] = [
   { key: "japan", label: "Япон", country: "Япон", terms: ["япон", "токио", "фүжи", "осака", "киото", "фүкүока", "japan", "tokyo", "fuji", "osaka", "kyoto", "fukuoka"] },
   { key: "korea", label: "Өмнөд Солонгос", country: "Өмнөд Солонгос", terms: ["солонгос", "сөүл", "чэжү", "пусан", "korea", "seoul", "jeju", "busan"] },
   // No Cyrillic "Фукуок": folded, "Фүкүока" (Fukuoka, Japan) starts with it.
-  { key: "vietnam", label: "Вьетнам", country: "Вьетнам", terms: ["вьетнам", "дананг", "нячанг", "ханой", "vietnam", "danang", "da nang", "nha trang", "phu quoc", "hanoi"] },
+  { key: "vietnam", label: "Вьетнам", country: "Вьетнам", terms: ["вьетнам", "дананг", "нячанг", "ханой", "на транг", "фу куок", "vietnam", "danang", "da nang", "nha trang", "phu quoc", "hanoi"] },
   { key: "bali", label: "Бали", country: "Индонез", terms: ["бали", "bali", "indonesia"] },
   { key: "egypt", label: "Египет", country: "Египет", terms: ["египет", "каир", "хургада", "egypt", "cairo", "hurghada"] },
   { key: "turkey", label: "Турк", country: "Турк", terms: ["турк", "анталяа", "анталья", "истанбул", "памуккале", "каппадок", "turkey", "antalya", "istanbul", "pamukkale", "cappadocia"] },

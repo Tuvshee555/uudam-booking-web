@@ -1,158 +1,94 @@
-import { dayTitle } from "./calendar";
 import { departureDateKey } from "./departureDate.js";
-import { canonicalPath } from "./locales";
-import { formatTripDuration, formatTripTitle } from "./tripDisplay";
+import { DESTINATIONS, tripDestinations } from "./destinations";
 
 /**
- * «Бүх аялал» for staff: every departure date from today, one line each, hidden trips and cancelled dates included,
- * split by how the trip travels, with what is missing. Pure; the admin route turns it into an Excel file.
+ * The «Бүх аялал» file as data: trips grouped by place, one line per trip, its dates from today going
+ * to the right, each date open, nearly full or full. Pure; departuresExportFile.ts draws it.
  */
 
-type Row = Record<string, unknown>;
-export type ExportDeparture = {
-  startDate: Date | string; endDate: Date | string | null; status: string; seatsLeft: number | null; seatsTotal: number | null;
-  price: number | null; childPrice: number | null; infantPrice: number | null; salePrice: number | null;
-  /** Set once a date's sale is applied (dateDeals.ts): the regular fare the sale replaced. */
-  originalPrice?: number | null;
-};
+export type ExportDeparture = { startDate: Date | string; status: string; seatsLeft: number | null };
 export type ExportTrip = {
-  slug: string; title: string; isPublished: boolean; hotel: string | null; durationDays: number; durationNights: number;
-  price: number | null; childPrice: number | null; infantPrice: number | null; sourceMetadata: unknown; departures: ExportDeparture[];
+  title: string; country?: string | null; city?: string | null; destinations?: string[] | null;
+  transportType?: string | null; departures: ExportDeparture[];
 };
 
-export type TravelKind = "direct" | "land" | "other";
-export type DateState = "open" | "few" | "full" | "paused" | "cancelled";
-export const STATE_LABELS: Record<DateState, string> = {
-  open: "Нээлттэй", few: "Цөөн суудал", full: "Дүүрсэн", paused: "Түр хаасан", cancelled: "Цуцлагдсан",
+export type TravelKind = "direct" | "land_flight" | "land" | "cruise" | "none";
+export type DateState = "open" | "few" | "full";
+export type ExportDate = { day: string; state: DateState; note: string };
+export type ExportLine = { kind: TravelKind; title: string; dates: ExportDate[] };
+export type ExportPlace = { label: string; trips: ExportLine[] };
+
+export const KIND_LABELS: Record<TravelKind, string> = {
+  direct: "Шууд нислэг", land_flight: "Газар + нислэг", land: "Газрын аялал", cruise: "Круиз", none: "Аялал",
 };
+const KIND_ORDER = Object.keys(KIND_LABELS) as TravelKind[];
+const KIND_BY_TYPE: Record<string, TravelKind> = { direct_flight: "direct", land_flight: "land_flight", land: "land", cruise: "cruise" };
 
-export type ExportLine = {
-  kind: TravelKind; kindLabel: string; day: string; weekday: string; returnDay: string; title: string; duration: string;
-  state: DateState; seatsLeft: number | null; seatsTotal: number | null; adult: number | null; child: number | null;
-  infant: number | null; sale: number | null; regular: number | null; options: string; hotel: string; visible: boolean; missing: string; path: string;
-};
-export type MissingLine = { title: string; kindLabel: string; visible: boolean; missing: string; path: string };
+/** This many seats or fewer is shown as nearly full, whether or not staff marked the date. */
+const FEW_SEATS = 5;
+const RANK: Record<DateState, number> = { open: 0, few: 1, full: 2 };
+const OTHER = { key: "other", label: "Бусад" };
 
-const record = (value: unknown): Row => (value && typeof value === "object" && !Array.isArray(value) ? (value as Row) : {});
-const rows = (value: unknown): Row[] => (Array.isArray(value) ? value.map(record) : []);
-/** Below this a figure is not a published fare: a bare 0 means "not filled in" on the website too. */
-const fare = (value: unknown): number | null => (typeof value === "number" && value >= 1000 ? value : null);
-const FREE_NOTE = /үнэгүй/iu;
+/** Words that are not names: staff type whole titles in capitals, and these go back to lower case. */
+const COMMON = new Set(("АЯЛАЛ АЯЛЛЫН ХӨТӨЛБӨР ХӨТӨЛБӨРТЭЙ ХОТ ХОТЫН ХОТУУДЫН АРАЛ АРЛЫН ГАЗАР ГАЗРЫН НИСЛЭГ НИСЛЭГТЭЙ ХОСОЛСОН ШУУД ДАМЖИХ ДАМЖИН " +
+  "ШИНЭ ОНЫ ЖИЛИЙН ХУДАЛДАА ХАЛУУН РАШААН ШИНЖИЛГЭЭТЭЙ ЭРҮҮЛ МЭНДИЙН БҮТЭН БИЕИЙН ТУСГАЙ ОРОЙН ЗООГТОЙ МАРШРУТ САРЫН ӨДӨР ӨДРИЙН ШӨНӨ").split(" "));
+const ABBREVIATIONS = new Set(["МИАТ", "УБ"]);
 
-function travelKind(metadata: Row): { kind: TravelKind; label: string } {
-  const type = String(metadata.transport_type || "");
-  if (type === "direct_flight") return { kind: "direct", label: "Шууд нислэг" };
-  if (type === "land_flight") return { kind: "land", label: "Газар нислэг хосолсон" };
-  if (type === "land") return { kind: "other", label: "Газрын аялал" };
-  if (type === "cruise") return { kind: "other", label: "Круиз" };
-  return { kind: "other", label: "Төрөл бөглөөгүй" };
+/** A title typed in capitals, calmed down; everything else stays as typed. */
+export function calmTitle(title: string): string {
+  const text = title
+    .replace(/\p{L}+/gu, (word) => {
+      if (word.length < 2 || word !== word.toUpperCase() || ABBREVIATIONS.has(word)) return word;
+      return COMMON.has(word) ? word.toLowerCase() : word[0] + word.slice(1).toLowerCase();
+    })
+    // One dash style between names; "2-р" and "Ө-1" stay as they are.
+    .replace(/(?<=\p{L}{2})\s*[-–—•]+\s*(?=\p{L}{2})|\s+[-–—•]+\s*|\s*[-–—•]+\s+/gu, " – ")
+    .replace(/([([])\s+/g, "$1")
+    .replace(/\s+([)\]])/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text ? text[0].toUpperCase() + text.slice(1) : text;
 }
 
-function stateOf(departure: ExportDeparture): DateState {
-  if (departure.status === "CANCELLED") return "cancelled";
-  if (departure.status === "SOLD_OUT") return "full";
-  if (departure.status === "PAUSED") return "paused";
-  if (departure.seatsLeft !== null && departure.seatsLeft <= 0) return "full";
-  return departure.status === "ALMOST_FULL" ? "few" : "open";
+/** The place a trip is listed under. Inner Mongolia is mostly the road to somewhere else, so it comes last. */
+export function mainPlace<T extends { key: string }>(places: T[]): T | undefined {
+  return places.find((place) => place.key !== "inner-mongolia") ?? places[0];
 }
 
-/** The date's own price rows: its infant fare, and every choice when one date is sold at several prices. */
-function dateRows(metadata: Row, day: string): Row[] {
-  return rows(metadata.price_groups).filter((group) => Array.isArray(group.dates) && group.dates.includes(day));
+function dateOf(departure: ExportDeparture, day: string): ExportDate {
+  const seats = departure.seatsLeft;
+  if (departure.status === "SOLD_OUT" || (seats !== null && seats <= 0)) return { day, state: "full", note: "дүүрсэн" };
+  const few = departure.status === "ALMOST_FULL" || (seats !== null && seats <= FEW_SEATS);
+  return { day, state: few ? "few" : "open", note: seats !== null ? `${seats} суудал` : few ? "цөөн" : "суудалтай" };
 }
 
-/** A row's infant fare; 0 only when the row itself says the infant travels free (the website's own rule). */
-function rowInfant(group: Row): number | null {
-  const band = rows(group.passenger_prices).find((entry) => /нярай/iu.test(String(entry.label || "")));
-  const saysFree = band ? band.free === true || FREE_NOTE.test(String(band.note || "")) : group.infant_price_free === true || FREE_NOTE.test(String(group.note || ""));
-  if (saysFree && Number(band ? band.price : group.infant_price) === 0) return 0;
-  return fare(band?.price) ?? fare(group.infant_price);
-}
-
-/** One line in one cell: two choices are named, more are given as their lowest and highest fare. */
-function optionsText(groups: Row[]): string {
-  const priced = groups.filter((group) => fare(group.adult_price) !== null);
-  const amounts = priced.map((group) => Number(group.adult_price));
-  if (new Set(amounts).size < 2) return "";
-  const money = (value: number) => value.toLocaleString("en-US");
-  if (priced.length > 2) return `${money(Math.min(...amounts))}–${money(Math.max(...amounts))} (${priced.length} сонголт)`;
-  return priced.map((group) => `${String(group.hotel || group.label || "сонголт")}: ${money(Number(group.adult_price))}`).join(" · ");
-}
-
-/** The price rows cut down to what a line reads, for a cached copy of every trip. */
-export function slimPriceRows(value: unknown) {
-  return rows(value).map((group) => ({
-    dates: group.dates, hotel: group.hotel, adult_price: group.adult_price, infant_price: group.infant_price,
-    infant_price_free: group.infant_price_free, note: group.note,
-    passenger_prices: rows(group.passenger_prices).filter((entry) => /нярай/iu.test(String(entry.label || ""))),
-  }));
-}
-
-export function departuresExport(trips: ExportTrip[], now: number) {
-  const today = departureDateKey(new Date(now));
-  const lines: ExportLine[] = [];
-  const missing: MissingLine[] = [];
-
-  for (const trip of trips) {
-    const metadata = record(trip.sourceMetadata);
-    const { kind, label } = travelKind(metadata);
-    const title = formatTripTitle(trip.title);
-    const path = canonicalPath(`/trips/${trip.slug}`);
-    const hotel = (trip.hotel || "").trim();
-    const own: ExportLine[] = [];
-
-    for (const departure of trip.departures) {
-      const day = departureDateKey(departure.startDate);
-      if (day < today || departure.status === "DEPARTED") continue;
-      const groups = dateRows(metadata, day);
-      const adult = fare(departure.price ?? trip.price);
-      const child = fare(departure.childPrice ?? trip.childPrice);
-      const infant = fare(departure.infantPrice ?? trip.infantPrice) ?? groups.map(rowInfant).find((value) => value !== null) ?? null;
-      const sale = fare(departure.salePrice);
-      const state = stateOf(departure);
-      const stale = state === "full" && (departure.seatsLeft ?? 0) > 0;
-      own.push({
-        kind, kindLabel: label, day, weekday: dayTitle(day).split(", ")[1] ?? "",
-        returnDay: departure.endDate ? departureDateKey(departure.endDate) : "",
-        title, duration: formatTripDuration(trip.durationDays, trip.durationNights),
-        state, seatsLeft: departure.seatsLeft, seatsTotal: departure.seatsTotal,
-        adult, child, infant, sale: sale !== null && adult !== null && sale < adult ? sale : null,
-        regular: adult !== null && (departure.originalPrice ?? 0) > adult ? departure.originalPrice! : null,
-        options: optionsText(groups), hotel, visible: trip.isPublished, path,
-        missing: [
-          adult === null && "үнэ", child === null && "хүүхдийн үнэ", infant === null && "нярайн үнэ", !hotel && "буудал",
-          stale && `дүүрсэн ч ${departure.seatsLeft} суудал бичээтэй`,
-        ].filter(Boolean).join(", "),
-      });
-    }
-    lines.push(...own);
-
-    // One row per trip for what is missing; a hidden trip with nothing ahead is simply old.
-    if (!own.length && !trip.isPublished) continue;
-    const count = (test: (line: ExportLine) => boolean, what: string) => {
-      const n = own.filter((line) => line.state !== "cancelled" && test(line)).length;
-      return n ? `${what} (${n} огноо)` : "";
-    };
-    const gaps = [
-      !own.length && "Ирэх гарах өдөр алга",
-      label === "Төрөл бөглөөгүй" && "Нислэг / газрын төрөл",
-      count((line) => line.adult === null, "Үнэ"),
-      count((line) => line.child === null, "Хүүхдийн үнэ"),
-      count((line) => line.infant === null, "Нярайн үнэ"),
-      own.length > 0 && !hotel && "Буудал",
-      count((line) => line.seatsLeft === null && (line.state === "open" || line.state === "few"), "Үлдсэн суудлын тоо"),
-      count((line) => line.state === "full" && (line.seatsLeft ?? 0) > 0, "Дүүрсэн ч үлдсэн суудал бичээтэй"),
-    ].filter(Boolean);
-    if (gaps.length) missing.push({ title, kindLabel: label, visible: trip.isPublished, missing: gaps.join("; "), path });
+/** A trip's bookable days from today, once each; a day sold twice shows its most open seats. */
+function datesOf(trip: ExportTrip, today: string): ExportDate[] {
+  const byDay = new Map<string, ExportDate>();
+  for (const departure of trip.departures) {
+    const day = departureDateKey(departure.startDate);
+    if (day < today || ["CANCELLED", "DEPARTED", "PAUSED"].includes(departure.status)) continue;
+    const date = dateOf(departure, day);
+    const kept = byDay.get(day);
+    if (!kept || RANK[date.state] < RANK[kept.state]) byDay.set(day, date);
   }
+  return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
+}
 
-  lines.sort((a, b) => a.day.localeCompare(b.day) || a.title.localeCompare(b.title, "mn"));
-  missing.sort((a, b) => Number(b.visible) - Number(a.visible) || a.title.localeCompare(b.title, "mn"));
-  return {
-    today,
-    direct: lines.filter((line) => line.kind === "direct"),
-    land: lines.filter((line) => line.kind === "land"),
-    other: lines.filter((line) => line.kind === "other"),
-    missing,
-  };
+export function departuresExport(trips: ExportTrip[], now: number): { today: string; places: ExportPlace[] } {
+  const today = departureDateKey(new Date(now));
+  const groups = new Map<string, ExportPlace>();
+  for (const trip of trips) {
+    const dates = datesOf(trip, today);
+    if (!dates.length) continue;
+    const place = mainPlace(tripDestinations(trip)) ?? OTHER;
+    const group = groups.get(place.key) ?? { label: place.label, trips: [] };
+    group.trips.push({ kind: KIND_BY_TYPE[trip.transportType ?? ""] ?? "none", title: calmTitle(trip.title), dates });
+    groups.set(place.key, group);
+  }
+  const places = [...DESTINATIONS.map((destination) => destination.key), OTHER.key].flatMap((key) => groups.get(key) ?? []);
+  for (const place of places) {
+    place.trips.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.dates[0].day.localeCompare(b.dates[0].day) || a.title.localeCompare(b.title, "mn"));
+  }
+  return { today, places };
 }
