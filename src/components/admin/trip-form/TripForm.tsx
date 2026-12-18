@@ -1524,7 +1524,7 @@ function PassengerPriceEditor({
                 aria-label="Зорчигчийн ангилал"
                 value={passengerName({ label: row.label, age_range: row.ageRange })}
                 onChange={(e) => update(index, { ...row, label: e.target.value })}
-                placeholder="Хүүхэд, нярай"
+                placeholder="ж: Хүүхэд"
               />
             </div>
             <div>

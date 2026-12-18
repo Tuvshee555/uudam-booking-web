@@ -164,6 +164,23 @@
     --ring: 41 87% 62%;
   }
 
+  /*
+   * The admin (owner, 2026-12-18): what is written is black. Secondary text is a near-black
+   * slate, a box never takes the colour of the label around it, and only the example in an
+   * empty box is light. Set on <body> so dialogs and menus get it too.
+   */
+  :root:not(.dark) body:has([data-admin-ui]) {
+    --muted-foreground: 209 35% 18%;
+  }
+
+  :where(body:has([data-admin-ui])) :is(input, textarea, select) {
+    color: hsl(var(--foreground));
+  }
+
+  body:has([data-admin-ui]) :is(input, textarea)::placeholder {
+    color: hsl(215 14% 62%);
+  }
+
   * {
     @apply border-border;
   }

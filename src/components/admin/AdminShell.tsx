@@ -134,7 +134,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     <nav aria-label="Админ цэс" className="space-y-4 px-3 py-3">
       {groups.map((group) => (
         <div key={group.label}>
-          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/45">{group.label}</p>
+          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/75">{group.label}</p>
           <ul className="space-y-0.5">
             {group.items.map((item) => {
               const active = isActive(pathname, item);
@@ -147,7 +147,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
                     onClick={() => setMenuOpen(false)}
                     className={cn(
                       "relative flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--uudam-gold))]",
-                      active ? "bg-white/10 font-semibold text-white" : "text-white/70 hover:bg-white/[0.06] hover:text-white",
+                      active ? "bg-white/10 font-semibold text-white" : "text-white/95 hover:bg-white/[0.06] hover:text-white",
                     )}
                   >
                     {active && (
@@ -179,11 +179,11 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         href={`/${locale}`}
         target="_blank"
         rel="noopener noreferrer"
-        className="flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-sm text-white/70 hover:bg-white/[0.06] hover:text-white"
+        className="flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-sm text-white/95 hover:bg-white/[0.06] hover:text-white"
       >
         <ExternalLink className="h-4 w-4 shrink-0" />
         <span className="flex-1">Сайтыг харах</span>
-        <span className="text-[11px] text-white/40">шинэ цонх</span>
+        <span className="text-[11px] text-white/75">шинэ цонх</span>
       </a>
       <div className="flex items-center gap-3 rounded-lg px-3 py-2">
         <span
@@ -193,15 +193,15 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           {(email ?? "?").charAt(0)}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] text-white/45">Нэвтэрсэн</p>
-          <p className="truncate text-sm text-white/85" title={email ?? undefined}>
+          <p className="text-[11px] text-white/75">Нэвтэрсэн</p>
+          <p className="truncate text-sm text-white" title={email ?? undefined}>
             {email ?? "Ажилтан"}
           </p>
         </div>
         <button
           type="button"
           onClick={() => setAuthToken(null)}
-          className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm text-white/70 hover:bg-white/[0.08] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--uudam-gold))]"
+          className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm text-white/95 hover:bg-white/[0.08] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[hsl(var(--uudam-gold))]"
         >
           <LogOut className="h-4 w-4" />
           Гарах
@@ -215,14 +215,14 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       <Image src="/uudam-logo.jpg" alt="" width={32} height={32} className="rounded-lg ring-1 ring-white/20" />
       <span className="flex flex-col leading-tight">
         <span className="text-sm font-bold tracking-wide text-white">UUDAM</span>
-        <span className="text-[11px] font-medium text-white/55">Удирдлагын хэсэг</span>
+        <span className="text-[11px] font-medium text-white/80">Удирдлагын хэсэг</span>
       </span>
     </div>
   );
 
   return (
     <ConfirmProvider>
-      <div className="min-h-screen bg-muted/50 lg:flex">
+      <div data-admin-ui className="min-h-screen bg-muted/50 lg:flex">
         <a
           href="#admin-main"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg"
