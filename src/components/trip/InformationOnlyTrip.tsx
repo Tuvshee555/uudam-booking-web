@@ -6,6 +6,7 @@ import { formatTripDuration, formatTripTitle } from "@/lib/tripDisplay";
 import { splitHealthCheckup } from "@/lib/healthCheckup";
 import { canonicalPath } from "@/lib/locales";
 import { tripInstructions } from "@/lib/tripInstructions";
+import TripInstructions from "@/components/trip/TripInstructions";
 import type { Trip } from "@/types/trip";
 import Breadcrumbs from "@/components/site/Breadcrumbs";
 import TripGallery from "./TripGallery";
@@ -132,12 +133,10 @@ export default function InformationOnlyTrip({ trip, sourceMetadata }: { trip: Tr
             </section>
           )}
 
-          {instructions.length > 0 && (
-            <section id="instructions" aria-labelledby="archive-instructions" className="scroll-mt-28 border-t border-border pt-12">
-              <h2 id="archive-instructions" className="display-2 text-foreground">Аяллын заавар</h2>
-              <div className="mt-6 space-y-3 text-[15px] leading-relaxed text-foreground">{instructions.map((line, index) => <p key={index}>{line}</p>)}</div>
-            </section>
-          )}
+          <section id="instructions" aria-labelledby="archive-instructions" className="scroll-mt-28 border-t border-border pt-12">
+            <h2 id="archive-instructions" className="display-2 text-foreground">Аяллын заавар</h2>
+            <div className="mt-6"><TripInstructions own={instructions} /></div>
+          </section>
 
           <section id="important" className="scroll-mt-28 rounded-xl border border-gold/50 bg-gold/10 p-6">
             <h2 className="text-[17px] font-semibold text-foreground">Чухал мэдээлэл</h2>

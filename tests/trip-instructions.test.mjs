@@ -14,3 +14,14 @@ test("the instructions reach the trip's own page and stay out of the card lists"
   assert.deepEqual(tripInstructions(publicTrip(trip).sourceMetadata), ["Паспортоо авна."]);
   assert.equal("trip_instructions" in listTrip(trip).sourceMetadata, false);
 });
+
+test("every trip page carries the partner's travellers' guide, copied whole", async () => {
+  const { TRAVEL_GUIDE } = await import("../src/lib/travelGuide.ts");
+  assert.ok(TRAVEL_GUIDE.length >= 3);
+  for (const section of TRAVEL_GUIDE) {
+    assert.ok(section.title && section.groups.length);
+    for (const group of section.groups) assert.ok(group.lines.length && group.lines.every((line) => line.trim() === line && line.length > 3));
+  }
+  // The partner's own booking steps (its phones, its advance) are not ours.
+  assert.doesNotMatch(JSON.stringify(TRAVEL_GUIDE), /88202050|70001160|50%-ийн|Газарчин/);
+});
