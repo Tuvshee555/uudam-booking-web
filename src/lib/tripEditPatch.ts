@@ -91,7 +91,7 @@ const LEAF_TEXT: Record<string, string> = {
   brochurePdfUrl: "PDF брошур", foodIncluded: "Хоол", isPublished: "Сайтад харагдах эсэх", isFeatured: "Онцлох",
   categoryIds: "Ангилал", categoryId: "Ангилал", tagIds: "Шошго", itinerary: "Хөтөлбөр", departures: "Огноонууд",
   age_rules: "Насны ангилал", price_groups: "Огноо тус бүрийн үнэ", hotel_profiles: "Зочид буудал", hotel_links: "Буудлын холбоос",
-  health_checkup_notes: "Эрүүл мэндийн шинжилгээ", canonicalExtraPatch: "Chatbot нэмэлт мэдээлэл", sourceMetadata: "Үнэ, огнооны мэдээлэл",
+  trip_instructions: "Аяллын заавар", health_checkup_notes: "Эрүүл мэндийн шинжилгээ", canonicalExtraPatch: "Chatbot нэмэлт мэдээлэл", sourceMetadata: "Үнэ, огнооны мэдээлэл",
 };
 
 /**

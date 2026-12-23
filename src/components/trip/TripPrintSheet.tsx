@@ -15,6 +15,7 @@ import { formatHotelName } from "@/lib/hotelLinks";
 import { dayMealView, syncedMealsByDay } from "@/lib/itineraryMeals";
 import { tripGalleryImages } from "@/lib/tripMedia";
 import { introText, oneParagraph, remarksBeyondTable, withoutFileRemarks } from "@/lib/printSheet";
+import { tripInstructions } from "@/lib/tripInstructions";
 import type { CheckupList } from "@/lib/healthCheckup";
 import type { Trip } from "@/types/trip";
 import { useContactPhones } from "@/components/site/ContactProvider";
@@ -171,6 +172,7 @@ export default function TripPrintSheet({
   // Hotels the price table already names are not listed a second time.
   const stay = table.head.includes("Буудал") ? [] : [...new Set((hotels.length ? hotels : [trip.hotel ?? ""]).map(withoutFileRemarks).filter(Boolean))];
   const intro = introText(about, trip.summary);
+  const instructions = tripInstructions(trip.sourceMetadata);
 
   return (
     <div data-print-sheet className="hidden bg-white text-[9.5pt] leading-snug text-neutral-900 print:block">
@@ -271,6 +273,13 @@ export default function TripPrintSheet({
           {trip.requirements && <p><span className="font-bold">Бичиг баримт:</span> {oneParagraph(trip.requirements)}</p>}
           {notes.map((note) => <p key={note}>{oneParagraph(note)}</p>)}
           {trip.cancellationPolicy && <p><span className="font-bold">Цуцлалт, буцаалт:</span> {oneParagraph(trip.cancellationPolicy)}</p>}
+        </>
+      )}
+
+      {instructions.length > 0 && (
+        <>
+          <Heading>Аяллын заавар</Heading>
+          {instructions.map((line, index) => <p key={index}>{line}</p>)}
         </>
       )}
 

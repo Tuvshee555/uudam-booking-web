@@ -5,6 +5,7 @@ import { formatMnt } from "@/lib/pricing";
 import { formatTripDuration, formatTripTitle } from "@/lib/tripDisplay";
 import { splitHealthCheckup } from "@/lib/healthCheckup";
 import { canonicalPath } from "@/lib/locales";
+import { tripInstructions } from "@/lib/tripInstructions";
 import type { Trip } from "@/types/trip";
 import Breadcrumbs from "@/components/site/Breadcrumbs";
 import TripGallery from "./TripGallery";
@@ -86,6 +87,7 @@ export default function InformationOnlyTrip({ trip, sourceMetadata }: { trip: Tr
   const source = archiveDetails(sourceMetadata);
   const checkup = splitHealthCheckup(trip.description);
   const title = formatTripTitle(trip.title);
+  const instructions = tripInstructions(trip.sourceMetadata);
 
   return (
     <div className="site-container pb-20 pt-6 lg:pt-8">
@@ -127,6 +129,13 @@ export default function InformationOnlyTrip({ trip, sourceMetadata }: { trip: Tr
             <section id="included" aria-label="Багц" className="grid scroll-mt-28 gap-6 border-t border-border pt-12 md:grid-cols-2">
               {trip.included.length > 0 && <div><h2 className="text-[17px] font-semibold text-foreground">Багцад багтсан</h2><ul className="mt-4 space-y-2.5">{trip.included.map((item) => <li key={item} className="flex items-start gap-2.5 text-[14.5px]"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />{item}</li>)}</ul></div>}
               {trip.excluded.length > 0 && <div><h2 className="text-[17px] font-semibold text-foreground">Багцад ороогүй</h2><ul className="mt-4 space-y-2.5">{trip.excluded.map((item) => <li key={item} className="flex items-start gap-2.5 text-[14.5px] text-muted-foreground"><X className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />{item}</li>)}</ul></div>}
+            </section>
+          )}
+
+          {instructions.length > 0 && (
+            <section id="instructions" aria-labelledby="archive-instructions" className="scroll-mt-28 border-t border-border pt-12">
+              <h2 id="archive-instructions" className="display-2 text-foreground">Аяллын заавар</h2>
+              <div className="mt-6 space-y-3 text-[15px] leading-relaxed text-foreground">{instructions.map((line, index) => <p key={index}>{line}</p>)}</div>
             </section>
           )}
 

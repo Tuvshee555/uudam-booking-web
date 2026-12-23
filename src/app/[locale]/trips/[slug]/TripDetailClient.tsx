@@ -34,6 +34,7 @@ import { categoryHref } from "@/lib/siteNav";
 import { parseMediaItems } from "@/lib/media";
 import { splitHealthCheckup } from "@/lib/healthCheckup";
 import { withoutFileRemarks } from "@/lib/printSheet";
+import { tripInstructions } from "@/lib/tripInstructions";
 import { declaredHotelProfiles, hotelLinkTargets, stayHotelSection, type HotelProfile } from "@/lib/hotelLinks";
 import { pricedHotelOptions } from "@/lib/tripPriceOptions";
 import Breadcrumbs from "@/components/site/Breadcrumbs";
@@ -242,6 +243,7 @@ function TripDetailClientInner({
   const conditionsShown = Boolean(
     trip && (siteNoticeLines.length > 0 || trip.importantNotes.length > 0 || trip.requirements || trip.cancellationPolicy || trip.departureRule || (showBrochure && (trip.brochurePdfUrl || chatbotPosterPdfUrl(trip.sourceTripId)))),
   );
+  const instructions = useMemo(() => tripInstructions(trip?.sourceMetadata), [trip]);
   const stayShown = hotelProfiles.length > 0 || Boolean(trip?.hotel);
 
   const sections = useMemo<PageSection[]>(() => {
@@ -254,11 +256,12 @@ function TripDetailClientInner({
       (trip.included.length > 0 || trip.excluded.length > 0) && { id: "included", label: "Багц" },
       stayShown && { id: "stay", label: "Буудал" },
       conditionsShown && { id: "conditions", label: "Нөхцөл" },
+      instructions.length > 0 && { id: "instructions", label: "Заавар" },
       hasWeather && { id: "weather", label: "Цаг агаар" },
       routeStops.length > 0 && { id: "route", label: "Маршрут" },
       trip.testimonials && trip.testimonials.length > 0 && { id: "reviews", label: "Сэтгэгдэл" },
     ].filter((entry): entry is PageSection => Boolean(entry));
-  }, [trip, checkup, stayShown, conditionsShown, hasWeather, routeStops]);
+  }, [trip, checkup, stayShown, conditionsShown, instructions, hasWeather, routeStops]);
 
   useEffect(() => {
     if (trip) recordRecentlyViewed(trip.slug);
@@ -556,6 +559,14 @@ function TripDetailClientInner({
                     Хөтөлбөрийг PDF-ээр татах
                   </a>
                 )}
+              </div>
+            </TripSection>
+          )}
+
+          {instructions.length > 0 && (
+            <TripSection id="instructions" eyebrow="Явахын өмнө" title="Аяллын заавар">
+              <div className="space-y-3 text-[15px] leading-relaxed text-foreground">
+                {instructions.map((line, index) => <p key={index}>{line}</p>)}
               </div>
             </TripSection>
           )}
