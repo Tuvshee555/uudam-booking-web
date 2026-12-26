@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import PageHero from "@/components/site/PageHero";
-import { getTripSummaries } from "@/server/catalog";
+import { getTravellingTrips, getTripSummaries } from "@/server/catalog";
 import { canonicalPath } from "@/lib/locales";
 import SavedPageClient from "./SavedPageClient";
 
@@ -17,6 +17,7 @@ export const metadata: Metadata = {
 export const revalidate = 86400;
 
 export default async function SavedPage() {
+  const [trips, travelling] = await Promise.all([getTripSummaries(), getTravellingTrips()]);
   return (
     <>
       <PageHero
@@ -26,7 +27,7 @@ export default async function SavedPage() {
         title="Хадгалсан аялал"
         lede="Аяллын зураг дээрх ♡ товчоор хадгалсан аяллууд. Жагсаалт зөвхөн энэ төхөөрөмж дээр хадгалагдана."
       />
-      <SavedPageClient initialTrips={await getTripSummaries()} />
+      <SavedPageClient initialTrips={trips} travelling={travelling} />
     </>
   );
 }

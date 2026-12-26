@@ -5,6 +5,8 @@ import { formatMnt } from "@/lib/pricing";
 import { formatTripDuration, formatTripTitle } from "@/lib/tripDisplay";
 import { splitHealthCheckup } from "@/lib/healthCheckup";
 import { canonicalPath } from "@/lib/locales";
+import { formatDepartureDate } from "@/lib/departures";
+import { isTravelling, travelWindow } from "@/lib/travellingTrip";
 import { tripInstructions } from "@/lib/tripInstructions";
 import TripInstructions from "@/components/trip/TripInstructions";
 import type { Trip } from "@/types/trip";
@@ -38,18 +40,18 @@ function archiveDetails(metadata: unknown) {
   };
 }
 
-function FarePanel({ trip, source }: { trip: Trip; source: ReturnType<typeof archiveDetails> }) {
+function FarePanel({ trip, source, homeOn }: { trip: Trip; source: ReturnType<typeof archiveDetails>; homeOn: string | null }) {
   return (
     <div className="rounded-xl border border-border bg-card p-6 shadow-panel">
       <div className="rounded-lg bg-gold/15 px-3 py-2 text-sm font-semibold text-foreground">
-        {source.ended ? "Аялал дууссан · Товлосон гарах өдөр алга" : "Өнгөрсөн хөтөлбөр · Одоогоор захиалга авахгүй"}
+        {homeOn ? `Одоо явж байна · ${homeOn} хүртэл` : source.ended ? "Аялал дууссан · Товлосон гарах өдөр алга" : "Өнгөрсөн хөтөлбөр · Одоогоор захиалга авахгүй"}
       </div>
       <h2 className="mt-5 text-lg font-bold">{source.ended ? "Сүүлд гарсан огноо, үнэ" : "PDF-д байсан огноо, үнэ"}</h2>
-      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{source.ended ? "Энэ аяллын товлосон гарах өдрүүд дууссан. Доорх нь сүүлд гарсан аяллын мэдээлэл." : "Доорх нь өмнөх аяллын мэдээлэл. Шинэ гарах өдөр, үнэ, суудал баталгаажаагүй."}</p>
+      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{homeOn ? "Энэ аялал хөдөлсөн тул захиалга авахгүй. Хөтөлбөр, зааврыг эндээс үзнэ үү." : source.ended ? "Энэ аяллын товлосон гарах өдрүүд дууссан. Доорх нь сүүлд гарсан аяллын мэдээлэл." : "Доорх нь өмнөх аяллын мэдээлэл. Шинэ гарах өдөр, үнэ, суудал баталгаажаагүй."}</p>
       <dl className="mt-4 divide-y divide-border text-sm">
         <div className="flex items-start justify-between gap-3 py-3">
           <dt className="flex items-center gap-2 text-muted-foreground"><CalendarDays className="h-4 w-4" />Явах өдөр</dt>
-          <dd className="text-right font-semibold">{source.date ? `${source.date} (өнгөрсөн)` : "Заагаагүй"}</dd>
+          <dd className="text-right font-semibold">{source.date ? `${source.date} (${homeOn ? "хөдөлсөн" : "өнгөрсөн"})` : "Заагаагүй"}</dd>
         </div>
         <div className="flex items-start justify-between gap-3 py-3">
           <dt className="text-muted-foreground">Том хүн</dt>
@@ -83,9 +85,12 @@ function FarePanel({ trip, source }: { trip: Trip; source: ReturnType<typeof arc
  * A past programme kept public for reference (sourceMetadata.publicInfoOnly):
  * the full itinerary, clearly labelled as past, with no booking form.
  */
-export default function InformationOnlyTrip({ trip, sourceMetadata }: { trip: Trip; sourceMetadata: unknown }) {
+export default function InformationOnlyTrip({ trip, sourceMetadata, now }: { trip: Trip; sourceMetadata: unknown; now: number }) {
   const days = trip.itinerary.filter((day) => day.dayNumber > 0).sort((a, b) => a.dayNumber - b.dayNumber);
   const source = archiveDetails(sourceMetadata);
+  // The last group is still on the road: its travellers must not read that the trip is over.
+  const window = source.ended ? travelWindow(source.date, trip.durationDays) : null;
+  const homeOn = window && isTravelling(window, now) ? formatDepartureDate(window.until) : null;
   const checkup = splitHealthCheckup(trip.description);
   const title = formatTripTitle(trip.title);
   const instructions = tripInstructions(trip.sourceMetadata);
@@ -107,7 +112,7 @@ export default function InformationOnlyTrip({ trip, sourceMetadata }: { trip: Tr
         <div className="min-w-0 space-y-14">
           <header>
             <div className="flex flex-wrap items-center gap-3">
-              <span className="rounded-full bg-gold/20 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-foreground">{source.ended ? "Аялал дууссан" : "Өнгөрсөн хөтөлбөр"}</span>
+              <span className="rounded-full bg-gold/20 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-foreground">{homeOn ? "Одоо явж байна" : source.ended ? "Аялал дууссан" : "Өнгөрсөн хөтөлбөр"}</span>
               <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><Clock className="h-4 w-4" aria-hidden="true" />{trip.durationDays > 0 ? formatTripDuration(trip.durationDays, trip.durationNights) : formatTripDuration(days.length)}</span>
               {trip.hotel && <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><BedDouble className="h-4 w-4" aria-hidden="true" />{trip.hotel}</span>}
             </div>
@@ -117,7 +122,7 @@ export default function InformationOnlyTrip({ trip, sourceMetadata }: { trip: Tr
 
           <HealthCheckupSection lists={checkup.lists} />
 
-          <div className="lg:hidden"><FarePanel trip={trip} source={source} /></div>
+          <div className="lg:hidden"><FarePanel trip={trip} source={source} homeOn={homeOn} /></div>
 
           {days.length > 0 && (
             <section id="itinerary" aria-labelledby="archive-itinerary" className="scroll-mt-28 border-t border-border pt-12">
@@ -141,7 +146,7 @@ export default function InformationOnlyTrip({ trip, sourceMetadata }: { trip: Tr
           <section id="important" className="scroll-mt-28 rounded-xl border border-gold/50 bg-gold/10 p-6">
             <h2 className="text-[17px] font-semibold text-foreground">Чухал мэдээлэл</h2>
             <ul className="mt-3 list-disc space-y-2 pl-5 text-[14.5px] leading-relaxed text-foreground">
-              <li>{source.ended ? "Энэ аяллын товлосон гарах өдрүүд дууссан тул онлайн захиалга авахгүй." : "Энэ нь өнгөрсөн аяллын хөтөлбөр. Шинэ огноо, үнэ, суудал баталгаажаагүй тул онлайн захиалга авахгүй."}</li>
+              <li>{homeOn ? `Энэ аялал одоо явж байна, ${homeOn} хүртэл үргэлжилнэ. Онлайн захиалга авахгүй.` : source.ended ? "Энэ аяллын товлосон гарах өдрүүд дууссан тул онлайн захиалга авахгүй." : "Энэ нь өнгөрсөн аяллын хөтөлбөр. Шинэ огноо, үнэ, суудал баталгаажаагүй тул онлайн захиалга авахгүй."}</li>
               {source.groupNote && <li>{source.groupNote}</li>}
               {source.durationNote && <li>{source.durationNote}</li>}
               {trip.hotel && <li>Зочид буудал: {trip.hotel}; нэр, өрөөний сонголт баталгаажаагүй.</li>}
@@ -149,7 +154,7 @@ export default function InformationOnlyTrip({ trip, sourceMetadata }: { trip: Tr
           </section>
         </div>
 
-        <aside className="hidden lg:block"><div className="sticky top-28"><FarePanel trip={trip} source={source} /></div></aside>
+        <aside className="hidden lg:block"><div className="sticky top-28"><FarePanel trip={trip} source={source} homeOn={homeOn} /></div></aside>
       </div>
     </div>
   );

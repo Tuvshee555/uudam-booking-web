@@ -11,7 +11,9 @@ export type TripStatus =
   | { kind: "full" }
   | { kind: "no-dates" };
 
-export function tripStatus(trip: Pick<Trip, "departures">, now: number = Date.now()): TripStatus {
+export function tripStatus(trip: Pick<Trip, "departures" | "travelling">, now: number = Date.now()): TripStatus {
+  // On the road: its last date is behind it, whatever the row still says («Дүүрсэн»).
+  if (trip.travelling) return { kind: "no-dates" };
   const upcoming = upcomingDepartures(trip as Trip, now);
   const open = upcoming.filter((departure) => availability(departure).selectable);
   if (open.length) {

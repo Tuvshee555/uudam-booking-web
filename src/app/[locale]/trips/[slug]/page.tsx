@@ -140,7 +140,7 @@ export default async function TripDetailPage({ params }: Props) {
   const trip = serializeTrip(row);
   if (!trip.isPublished) {
     // Raw metadata (publicTrip strips the archive it reads), with this brand's fares applied.
-    return <InformationOnlyTrip trip={trip} sourceMetadata={brandPublicTrip(row).sourceMetadata} />;
+    return <InformationOnlyTrip trip={trip} sourceMetadata={brandPublicTrip(row).sourceMetadata} now={renderTime()} />;
   }
 
   const url = `${SITE_URL}/mn/trips/${slug}`;

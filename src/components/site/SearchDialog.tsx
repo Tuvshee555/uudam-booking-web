@@ -45,6 +45,14 @@ export default function SearchDialog({
     staleTime: 60_000,
   });
 
+  // Trips on the road are not in the catalogue, but their travellers search for the programme.
+  const { data: travelling } = useQuery<Trip[]>({
+    queryKey: ["trips", { travelling: true }],
+    queryFn: async () => (await api.get<Trip[]>("/trips", { params: { travelling: "true" } })).data,
+    enabled: open,
+    staleTime: 60_000,
+  });
+
   const trimmed = query.trim();
   const places = useMemo(() => {
     const needle = fold(trimmed);
@@ -54,8 +62,9 @@ export default function SearchDialog({
 
   const results = useMemo(() => {
     if (!trimmed || !trips) return [];
-    return sortTrips(trips.filter((trip) => matchesQuery(trip, trimmed)), "soonest", now).slice(0, 6);
-  }, [trips, trimmed, now]);
+    const onTheRoad = (travelling ?? []).filter((trip) => matchesQuery(trip, trimmed)).slice(0, 3);
+    return [...sortTrips(trips.filter((trip) => matchesQuery(trip, trimmed)), "soonest", now).slice(0, 6), ...onTheRoad];
+  }, [trips, travelling, trimmed, now]);
 
   const close = () => onOpenChange(false);
   const submit = (event: { preventDefault(): void }) => {
@@ -154,11 +163,12 @@ export default function SearchDialog({
                                   formatTripDuration(trip.durationDays, trip.durationNights),
                                   status.kind === "open" ? formatDepartureDate(status.departure.startDate) : "",
                                   status.kind === "full" ? "Дүүрсэн" : "",
+                                  trip.travelling ? "Одоо явж байна" : "",
                                 ].filter(Boolean).join(" · ")}
                               </span>
                             </span>
                             <span className="shrink-0 text-right text-[13px] font-bold tabular-nums text-foreground">
-                              {hasKnownTripPrice(price) ? formatMnt(price) : "Үнэ лавлах"}
+                              {trip.travelling ? "Хөтөлбөр" : hasKnownTripPrice(price) ? formatMnt(price) : "Үнэ лавлах"}
                             </span>
                           </Link>
                         </li>

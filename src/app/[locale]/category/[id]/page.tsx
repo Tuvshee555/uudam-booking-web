@@ -6,7 +6,7 @@ import PageHero from "@/components/site/PageHero";
 import CatalogBrowser from "@/components/catalog/CatalogBrowser";
 import CatalogSkeleton from "@/components/catalog/CatalogSkeleton";
 import { prisma } from "@/server/prisma";
-import { getTripSummaries } from "@/server/catalog";
+import { getTravellingTrips, getTripSummaries } from "@/server/catalog";
 import { getCategoryRows } from "@/server/categoryRows";
 import { getPriceRanges } from "@/server/priceRanges";
 import { renderTime } from "@/server/clock";
@@ -67,8 +67,8 @@ export default async function CategoryPage({ params }: Props) {
   const category = await findCategory(id);
   if (!category) notFound();
 
-  const [trips, prices] = await Promise.all([getTripSummaries(), getPriceRanges()]);
   const now = renderTime();
+  const [trips, prices, travelling] = await Promise.all([getTripSummaries(), getPriceRanges(), getTravellingTrips(now)]);
   const name = formatCategoryName(category.categoryName);
   const own = trips.filter(inCategory(category.id));
   const cover = own.find((trip) => trip.image)?.image ?? category.image;
@@ -90,6 +90,7 @@ export default async function CategoryPage({ params }: Props) {
       <Suspense fallback={<CatalogSkeleton />}>
         <CatalogBrowser
           initialTrips={own}
+          travelling={travelling.filter(inCategory(category.id))}
           prices={prices}
           now={now}
           currentYear={Number(ulaanbaatarDay(now).slice(0, 4))}

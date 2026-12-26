@@ -7,7 +7,7 @@ import { revalidateTrips } from "@/server/revalidate";
 import { menuFieldsChanged } from "@/lib/siteNav";
 import { queueTripSync, deliverTripSync } from "@/server/tripSyncQueue";
 import { sweepTripSyncSoon } from "@/server/tripSyncSweep";
-import { getTripSummaries } from "@/server/catalog";
+import { getTravellingTrips, getTripSummaries } from "@/server/catalog";
 import { matchesQuery } from "@/lib/catalogFilters";
 import {
   TRIP_INCLUDE,
@@ -52,6 +52,9 @@ export const GET = handler(async (req: Request) => {
 
     return json(trips);
   }
+
+  // Trips on the road (not bookable), for the search box: apart, so nothing that sells or counts trips picks them up.
+  if (url.searchParams.get("travelling") === "true") return publicCache(NextResponse.json(await getTravellingTrips()));
 
   // Card-sized records: the full trip (itinerary, fare tables) is served by
   // /api/trips/[id] to the one page that draws it.

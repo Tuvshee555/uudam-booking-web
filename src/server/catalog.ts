@@ -13,6 +13,8 @@ import { BRAND } from "@/lib/brand";
 import { destinationCounts } from "@/lib/destinations";
 import { formatCategoryName } from "@/lib/tripDisplay";
 import { type SiteNav } from "@/lib/siteNav";
+import { isTravelling, travelWindow } from "@/lib/travellingTrip";
+import { ulaanbaatarDay } from "@/lib/calendar";
 
 /**
  * Server-side reads of the public catalogue, shaped exactly like the API
@@ -123,6 +125,34 @@ async function loadSummaries(where: Prisma.TripWhereInput): Promise<Trip[]> {
  * copy would outlive the save and be baked into pages.
  */
 export const getTripSummaries = cache(pageData("trip-summaries", () => loadSummaries({ isPublished: true }), () => [TRIP_LISTS]));
+
+/** Closed trips whose last group is not home yet. Trips staff hid are never publicInfoOnly, so they stay hidden. */
+async function loadTravellingTrips(): Promise<Trip[]> {
+  const ended = await withPrismaRetry(() =>
+    prisma.$queryRaw<{ id: string; days: number | null; departed: string | null }[]>`
+      SELECT t.id, t."durationDays" AS days,
+        t."sourceMetadata"->'connectedSource'->'poster'->'public_archive'->>'departure_date' AS departed
+      FROM "Trip" t
+      WHERE NOT t."isPublished" AND t."sourceMetadata"->>'publicInfoOnly' = 'true'`,
+  );
+  const today = ulaanbaatarDay();
+  const windows = new Map(ended.flatMap((row) => {
+    const window = travelWindow(row.departed, row.days);
+    return window && window.until >= today ? [[row.id, window] as const] : [];
+  }));
+  if (!windows.size) return [];
+  const trips = await loadSummaries({ id: { in: [...windows.keys()] } });
+  return trips
+    .map((trip) => ({ ...trip, travelling: windows.get(trip.id) }))
+    .sort((a, b) => (a.travelling?.until ?? "").localeCompare(b.travelling?.until ?? ""));
+}
+
+const readTravellingTrips = cache(pageData("travelling-trips", loadTravellingTrips, () => [TRIP_LISTS]));
+
+/** The trips on the road today, the ones coming home first. The kept rows are checked against today on every read. */
+export async function getTravellingTrips(now = Date.now()): Promise<Trip[]> {
+  return (await readTravellingTrips()).filter((trip) => isTravelling(trip.travelling, now));
+}
 
 /** What the public «Бүх аялал» file reads: every published trip with its bookable dates, at this brand's fares. */
 /** The published trips and their bookable dates, with only what the «Бүх аялал» file prints: the kept copy stays small. */

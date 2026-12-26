@@ -5,7 +5,7 @@ import PageHero from "@/components/site/PageHero";
 import { Download } from "lucide-react";
 import CatalogBrowser from "@/components/catalog/CatalogBrowser";
 import CatalogSkeleton from "@/components/catalog/CatalogSkeleton";
-import { getTripSummaries } from "@/server/catalog";
+import { getTravellingTrips, getTripSummaries } from "@/server/catalog";
 import { getPriceRanges } from "@/server/priceRanges";
 import { renderTime } from "@/server/clock";
 import { destinationCounts } from "@/lib/destinations";
@@ -29,8 +29,8 @@ export const metadata: Metadata = {
 export const revalidate = 86400;
 
 export default async function TripsPage() {
-  const [trips, prices] = await Promise.all([getTripSummaries(), getPriceRanges()]);
   const now = renderTime();
+  const [trips, prices, travelling] = await Promise.all([getTripSummaries(), getPriceRanges(), getTravellingTrips(now)]);
   const places = destinationCounts(trips);
 
   return (
@@ -53,7 +53,7 @@ export default async function TripsPage() {
         </a>
       </PageHero>
       <Suspense fallback={<CatalogSkeleton />}>
-        <CatalogBrowser initialTrips={trips} prices={prices} now={now} currentYear={Number(ulaanbaatarDay(now).slice(0, 4))} />
+        <CatalogBrowser initialTrips={trips} travelling={travelling} prices={prices} now={now} currentYear={Number(ulaanbaatarDay(now).slice(0, 4))} />
       </Suspense>
     </>
   );

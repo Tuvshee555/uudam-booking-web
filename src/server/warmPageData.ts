@@ -1,4 +1,4 @@
-import { getCategoryTree, getPublishedTestimonials, getTripSummaries } from "@/server/catalog";
+import { getCategoryTree, getPublishedTestimonials, getTravellingTrips, getTripSummaries } from "@/server/catalog";
 import { getContactPhones } from "@/server/contactPhones";
 import { getCategoryRows } from "@/server/categoryRows";
 import { getDiscoverArticles, getDiscoverArticle, getGuidePost, getGuidePosts } from "@/server/articles";
@@ -15,7 +15,7 @@ import { getTripRow, getTripSlugs } from "@/server/tripRow";
  */
 export async function warmPageData(slugs: string[] | null): Promise<number> {
   const [trips, articles, posts] = await Promise.all([getTripSlugs(), getDiscoverArticles(), getGuidePosts()]);
-  await Promise.all([getTripSummaries(), getCategoryTree(), getCategoryRows(), getSiteSettings(), getPriceRanges(), getPublishedTestimonials()]);
+  await Promise.all([getTripSummaries(), getTravellingTrips(), getCategoryTree(), getCategoryRows(), getSiteSettings(), getPriceRanges(), getPublishedTestimonials()]);
   await Promise.all([getCachedSiteNav(), getContactPhones(), getSitemapRows()]);
   const wanted = slugs ?? trips.map((trip) => trip.slug);
   const jobs = [

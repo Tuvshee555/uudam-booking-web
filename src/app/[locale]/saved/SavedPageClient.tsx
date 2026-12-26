@@ -9,13 +9,13 @@ import { canonicalPath } from "@/lib/locales";
 import TripCard from "@/components/trip/TripCard";
 import type { Trip } from "@/types/trip";
 
-export default function SavedPageClient({ initialTrips }: { initialTrips?: Trip[] }) {
+export default function SavedPageClient({ initialTrips, travelling = [] }: { initialTrips?: Trip[]; travelling?: Trip[] }) {
   const { slugs } = useSavedTrips();
   const { data: trips } = useTrips(undefined, initialTrips);
 
   // Saved order, not catalogue order — most recently saved first.
   const saved = slugs
-    .map((slug) => trips?.find((trip) => trip.slug === slug))
+    .map((slug) => trips?.find((trip) => trip.slug === slug) ?? travelling.find((trip) => trip.slug === slug))
     .filter((trip): trip is Trip => Boolean(trip));
 
   return (

@@ -40,7 +40,8 @@ export default function TripCard({
 }) {
   const href = canonicalPath(`/trips/${trip.slug}`);
   const price = startingPrice(trip);
-  const priced = hasKnownTripPrice(price);
+  // On the road: nothing to buy, so no price; the card leads to the programme.
+  const priced = !trip.travelling && hasKnownTripPrice(price);
   const status = tripStatus(trip);
   const places = tripDestinations(trip);
   const saleLabel = saleBadgeLabel(trip);
@@ -86,6 +87,9 @@ export default function TripCard({
           )}
           {status.kind === "full" && (
             <span className="rounded-full bg-navy-night/85 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-white backdrop-blur">Дүүрсэн</span>
+          )}
+          {trip.travelling && (
+            <span className="rounded-full bg-navy-night/85 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-white backdrop-blur">Явж байна</span>
           )}
         </div>
 
@@ -140,7 +144,7 @@ export default function TripCard({
               </>
             )}
             {status.kind === "full" && "Бүх огноо дүүрсэн"}
-            {status.kind === "no-dates" && "Огноог ажилтнаас лавлана"}
+            {status.kind === "no-dates" && (trip.travelling ? `${formatDepartureDate(trip.travelling.until)} хүртэл` : "Огноог ажилтнаас лавлана")}
           </span>
         </p>
 
@@ -156,7 +160,7 @@ export default function TripCard({
               </span>
             </>
           ) : (
-            <span className="text-[13px] font-semibold text-foreground">Үнэ лавлах</span>
+            <span className="text-[13px] font-semibold text-foreground">{trip.travelling ? "Хөтөлбөр үзэх" : "Үнэ лавлах"}</span>
           )}
         </div>
       </div>
@@ -205,6 +209,9 @@ function MagnaiTripCard({
           {status.kind === "full" && (
             <span className="rounded-sm bg-navy-night/85 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white backdrop-blur">Дүүрсэн</span>
           )}
+          {trip.travelling && (
+            <span className="rounded-sm bg-navy-night/85 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white backdrop-blur">Явж байна</span>
+          )}
         </div>
         {hasVideo && (
           <span className="absolute bottom-2.5 right-2.5 flex items-center gap-1 rounded-sm bg-black/60 px-2 py-1 text-[10.5px] font-semibold text-white backdrop-blur">
@@ -245,7 +252,7 @@ function MagnaiTripCard({
               </>
             )}
             {status.kind === "full" && "Бүх огноо дүүрсэн"}
-            {status.kind === "no-dates" && "Огноог ажилтнаас лавлана"}
+            {status.kind === "no-dates" && (trip.travelling ? `${formatDepartureDate(trip.travelling.until)} хүртэл` : "Огноог ажилтнаас лавлана")}
           </span>
         </p>
       </div>
@@ -262,7 +269,7 @@ function MagnaiTripCard({
             </span>
           </>
         ) : (
-          <span className="text-[13px] font-semibold text-white">Үнэ лавлах</span>
+          <span className="text-[13px] font-semibold text-white">{trip.travelling ? "Хөтөлбөр үзэх" : "Үнэ лавлах"}</span>
         )}
       </div>
 

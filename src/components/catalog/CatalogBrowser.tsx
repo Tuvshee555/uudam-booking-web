@@ -9,6 +9,7 @@ import { useTrips } from "@/hooks/useTrips";
 import TripCard from "@/components/trip/TripCard";
 import FilterPanel from "@/components/catalog/FilterPanel";
 import SortMenu from "@/components/catalog/SortMenu";
+import TravellingTrips from "@/components/catalog/TravellingTrips";
 import { SunMark } from "@/components/site/SunMark";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -37,12 +38,15 @@ type Chip = { key: string; label: string; remove: (filters: CatalogFilters) => C
 
 export default function CatalogBrowser({
   initialTrips,
+  travelling = [],
   prices,
   now,
   currentYear,
   lockedCategory,
 }: {
   initialTrips: Trip[];
+  /** Trips on the road: under the results, filtered the same way, never counted among them. */
+  travelling?: Trip[];
   prices: PriceRange[];
   now: number;
   currentYear: number;
@@ -109,6 +113,8 @@ export default function CatalogBrowser({
     () => sortTrips(trips.filter((trip) => tripMatches(trip, filters, now, undefined, prices)), filters.sort, now),
     [trips, filters, now, prices],
   );
+
+  const onTheRoad = useMemo(() => travelling.filter((trip) => tripMatches(trip, filters, now, undefined, prices)), [travelling, filters, now, prices]);
 
   // "Show more" resets whenever the filters change.
   const filterKey = filtersToQuery(filters);
@@ -223,6 +229,12 @@ export default function CatalogBrowser({
             </ul>
           )}
 
+          {onTheRoad.length > 0 && (
+            <a href="#travelling" className="mt-4 inline-block rounded-sm text-[13px] font-semibold text-foreground underline decoration-gold underline-offset-4 focus-ring">
+              Одоо явж байгаа {onTheRoad.length} аялал ↓
+            </a>
+          )}
+
           <div className="mt-6">
             {isError && trips.length === 0 ? (
               <div className="rounded-xl border border-border bg-card px-6 py-16 text-center">
@@ -274,6 +286,7 @@ export default function CatalogBrowser({
                 )}
               </>
             )}
+            <TravellingTrips trips={onTheRoad} />
           </div>
         </div>
       </div>

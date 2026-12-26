@@ -123,6 +123,9 @@ export type Trip = {
   singleSupplement: number | null;
   currency: string;
 
+  /** Set only on a trip whose last group is on the road (lib/travellingTrip.ts): its first and last day. */
+  travelling?: { from: string; until: string };
+
   sourceTripId: string | null;
   sourceMetadata: Record<string, unknown> | null;
   hotel: string | null;
