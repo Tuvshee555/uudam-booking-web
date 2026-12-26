@@ -103,6 +103,13 @@ function shownStartingPrice(trip: Trip): number | null {
   return hasKnownTripPrice(price) ? price : null;
 }
 
+/** Closed, or published again by a save with no date ahead: its programme page, never a booking page (server/onSale.ts). */
+function isFinished(row: { sourceMetadata: unknown }, trip: Trip): boolean {
+  if (!trip.isPublished) return true;
+  const metadata = row.sourceMetadata as { publicInfoOnly?: unknown } | null;
+  return metadata?.publicInfoOnly === true && upcomingDepartures(trip, renderTime()).length === 0;
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const row = await findPublishedTrip(slug);
@@ -113,7 +120,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const trip = serializeTrip(row);
   const displayTitle = formatTripTitle(trip.title);
-  if (!trip.isPublished) {
+  if (isFinished(row, trip)) {
     return {
       title: `${displayTitle} — Хөтөлбөрийн танилцуулга`,
       description: "Аяллын хөтөлбөрийн танилцуулга. Шинэ гарах өдөр, үнэ баталгаажаагүй.",
@@ -138,7 +145,7 @@ export default async function TripDetailPage({ params }: Props) {
   // content happens to say "not found" — that was a soft-404.
   if (!row) notFound();
   const trip = serializeTrip(row);
-  if (!trip.isPublished) {
+  if (isFinished(row, trip)) {
     // Raw metadata (publicTrip strips the archive it reads), with this brand's fares applied.
     return <InformationOnlyTrip trip={trip} sourceMetadata={brandPublicTrip(row).sourceMetadata} now={renderTime()} />;
   }

@@ -13,6 +13,7 @@ import { BRAND } from "@/lib/brand";
 import { destinationCounts } from "@/lib/destinations";
 import { formatCategoryName } from "@/lib/tripDisplay";
 import { type SiteNav } from "@/lib/siteNav";
+import { finishedTrips, onSale } from "@/server/onSale";
 import { isTravelling, travelWindow } from "@/lib/travellingTrip";
 import { ulaanbaatarDay } from "@/lib/calendar";
 
@@ -124,17 +125,11 @@ async function loadSummaries(where: Prisma.TripWhereInput): Promise<Trip[]> {
  * save expires it for every server at once (server/pageData.ts); an in-memory
  * copy would outlive the save and be baked into pages.
  */
-export const getTripSummaries = cache(pageData("trip-summaries", () => loadSummaries({ isPublished: true }), () => [TRIP_LISTS]));
+export const getTripSummaries = cache(pageData("trip-summaries", async () => loadSummaries(await onSale()), () => [TRIP_LISTS]));
 
 /** Closed trips whose last group is not home yet. Trips staff hid are never publicInfoOnly, so they stay hidden. */
 async function loadTravellingTrips(): Promise<Trip[]> {
-  const ended = await withPrismaRetry(() =>
-    prisma.$queryRaw<{ id: string; days: number | null; departed: string | null }[]>`
-      SELECT t.id, t."durationDays" AS days,
-        t."sourceMetadata"->'connectedSource'->'poster'->'public_archive'->>'departure_date' AS departed
-      FROM "Trip" t
-      WHERE NOT t."isPublished" AND t."sourceMetadata"->>'publicInfoOnly' = 'true'`,
-  );
+  const ended = await finishedTrips();
   const today = ulaanbaatarDay();
   const windows = new Map(ended.flatMap((row) => {
     const window = travelWindow(row.departed, row.days);
@@ -157,9 +152,10 @@ export async function getTravellingTrips(now = Date.now()): Promise<Trip[]> {
 /** What the public «Бүх аялал» file reads: every published trip with its bookable dates, at this brand's fares. */
 /** The published trips and their bookable dates, with only what the «Бүх аялал» file prints: the kept copy stays small. */
 export async function loadScheduleTrips(): Promise<ExportTrip[]> {
+  const where = await onSale();
   const rows = await withPrismaRetry(() =>
     prisma.trip.findMany({
-      where: { isPublished: true },
+      where,
       select: {
         id: true, title: true, country: true, city: true, destinations: true,
         departures: {
@@ -237,7 +233,7 @@ export async function getCategoryWithTrips(
     return { category, trips: JSON.parse(JSON.stringify(trips)) as Trip[] };
   }
 
-  return { category, trips: await loadSummaries({ ...inCategory, isPublished: true }) };
+  return { category, trips: await loadSummaries({ ...inCategory, ...(await onSale()) }) };
 }
 
 /** The same for visitors, kept until a trip or category changes. */
