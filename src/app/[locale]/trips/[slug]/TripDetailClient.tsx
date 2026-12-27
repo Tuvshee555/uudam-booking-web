@@ -565,7 +565,7 @@ function TripDetailClientInner({
           )}
 
           <TripSection id="instructions" eyebrow="Явахын өмнө" title="Аяллын заавар">
-            <TripInstructions own={instructions} />
+            <TripInstructions own={instructions} slug={trip.slug} />
           </TripSection>
 
           {weather && hasWeather && (

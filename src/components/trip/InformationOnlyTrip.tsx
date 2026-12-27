@@ -140,7 +140,7 @@ export default function InformationOnlyTrip({ trip, sourceMetadata, now }: { tri
 
           <section id="instructions" aria-labelledby="archive-instructions" className="scroll-mt-28 border-t border-border pt-12">
             <h2 id="archive-instructions" className="display-2 text-foreground">Аяллын заавар</h2>
-            <div className="mt-6"><TripInstructions own={instructions} /></div>
+            <div className="mt-6"><TripInstructions own={instructions} slug={trip.slug} /></div>
           </section>
 
           <section id="important" className="scroll-mt-28 rounded-xl border border-gold/50 bg-gold/10 p-6">

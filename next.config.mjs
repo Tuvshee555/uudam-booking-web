@@ -2,6 +2,8 @@
 const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   reactStrictMode: true,
+  // Read from disk while the guide PDF is drawn (src/server/guidePdf.tsx): the build cannot see that by itself.
+  outputFileTracingIncludes: { "/api/trips/*/guide": ["./src/assets/fonts/*", "./public/uudam-logo.jpg", "./public/brands/**/*"] },
   images: {
     // Vercel's optimizer returns 402 once the deployment's image quota is
     // exhausted, which leaves otherwise healthy Cloudinary/Unsplash photos

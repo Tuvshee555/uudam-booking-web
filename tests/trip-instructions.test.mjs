@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { tripInstructions } from "../src/lib/tripInstructions.ts";
+import { instructionSections, tripInstructions } from "../src/lib/tripInstructions.ts";
 import { listTrip, publicTrip } from "../src/lib/publicTrip.ts";
 
 test("the traveller's instructions: one paragraph a line, and nothing at all when the box is empty", () => {
@@ -24,4 +24,11 @@ test("every trip page carries the partner's travellers' guide, copied whole", as
   }
   // The partner's own booking steps (its phones, its advance) are not ours.
   assert.doesNotMatch(JSON.stringify(TRAVEL_GUIDE), /88202050|70001160|50%-ийн|Газарчин/);
+});
+
+test("the guide PDF is cut at the text's own headings, and nothing is lost", () => {
+  const lines = ["Эхний мөр.", "Бичиг баримт", "Паспортоо аваарай.", "1. Хугацаагаа шалга", "Ачаа, гар тээш", "Нэг хүн 20 кг."];
+  const sections = instructionSections(lines);
+  assert.deepEqual(sections.map((section) => section.title), [null, "Бичиг баримт", "Ачаа, гар тээш"]);
+  assert.deepEqual(sections.flatMap((section) => [...(section.title ? [section.title] : []), ...section.lines]), lines);
 });

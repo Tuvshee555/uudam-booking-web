@@ -1,11 +1,7 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, FileDown } from "lucide-react";
 
 import { TRAVEL_GUIDE } from "@/lib/travelGuide";
-
-/** A short line with no sentence ending and no list mark is a heading inside the text (e.g. «Аялагчийн үүрэг»). */
-function isHeading(line: string): boolean {
-  return line.length <= 40 && !/[.!?:;,)]$/.test(line) && !/^(\d+[.)]|[-*•])/.test(line);
-}
+import { isInstructionHeading } from "@/lib/tripInstructions";
 
 function Fold({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -23,10 +19,10 @@ function Fold({ title, children }: { title: string; children: React.ReactNode })
  * «Аяллын заавар» on a trip page: the trip's own instructions (chatbot admin → Нөхцөл), then the general travellers'
  * guide. A short note shows open; a long one folds like the guide's questions, so a phone page stays short.
  */
-export default function TripInstructions({ own }: { own: string[] }) {
+export default function TripInstructions({ own, slug }: { own: string[]; slug: string }) {
   const ownText = (
     <div className="space-y-2.5 text-[14.5px]">
-      {own.map((line, index) => (isHeading(line) ? <p key={index} className="pt-2 font-semibold">{line}</p> : <p key={index}>{line}</p>))}
+      {own.map((line, index) => (isInstructionHeading(line) ? <p key={index} className="pt-2 font-semibold">{line}</p> : <p key={index}>{line}</p>))}
     </div>
   );
   return (
@@ -45,6 +41,11 @@ export default function TripInstructions({ own }: { own: string[] }) {
           </Fold>
         ))}
       </div>
+      {/* A real file, not the print dialog: Messenger's own browser cannot print, and people forward it. */}
+      <a href={`/api/trips/${encodeURIComponent(slug)}/guide`} download className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-card px-5 text-[14px] font-semibold text-foreground hover:border-foreground/35 focus-ring print:hidden">
+        <FileDown className="h-4 w-4" aria-hidden="true" />
+        Зааврыг PDF-ээр татах
+      </a>
     </div>
   );
 }
