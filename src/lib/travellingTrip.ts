@@ -16,12 +16,16 @@ export function pastDateKey(text: unknown): string | null {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === key ? key : null;
 }
 
+/** "2030-12-31" and 1 is "2031-01-01". */
+export function addDays(day: string, count: number): string {
+  return new Date(new Date(`${day}T00:00:00Z`).getTime() + count * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** First and last day of the trip's last group. Null when either is unknown: a return day is never guessed. */
 export function travelWindow(departureDate: unknown, days: unknown): TravelWindow | null {
   const from = pastDateKey(departureDate);
   if (!from || typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 90) return null;
-  const until = new Date(new Date(`${from}T00:00:00Z`).getTime() + (days - 1) * 86_400_000).toISOString().slice(0, 10);
-  return { from, until };
+  return { from, until: addDays(from, days - 1) };
 }
 
 /** From the departure day to the return day, both included, in Ulaanbaatar. */

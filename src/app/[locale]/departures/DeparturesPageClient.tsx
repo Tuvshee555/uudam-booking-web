@@ -4,10 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, CalendarX2, ChevronDown, ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { ArrowRight, CalendarX2, ChevronDown, ChevronLeft, ChevronRight, Download, Plane } from "lucide-react";
 
-import type { Departure, Trip } from "@/types/trip";
-import { availability, upcomingDepartures } from "@/lib/departures";
+import type { Trip } from "@/types/trip";
+import { availability, formatDepartureDate, upcomingDepartures } from "@/lib/departures";
+import { isAway, type TravellingGroup } from "@/lib/travellingGroups";
 import { departureDateKey } from "@/lib/departureDate";
 import { addMonths, compareMonths, dayTitle, monthGrid, monthOf, monthTitle, ulaanbaatarDay, WEEKDAYS_MN, type DayKey, type MonthKey } from "@/lib/calendar";
 import { tripDestinations } from "@/lib/destinations";
@@ -20,7 +21,7 @@ import Listbox from "@/components/ui/listbox";
 import { FeaturedChip, SaleChip, WasPrice, dateSale } from "@/components/trip/DateDeal";
 
 type Row = {
-  trip: Trip; departure: Departure; day: DayKey; price: number | null; open: boolean; tight: boolean; label: string;
+  key: string; trip: Trip; day: DayKey; /** Set on a group that is away now: its last day. */ until: DayKey | null; price: number | null; open: boolean; tight: boolean; label: string;
   /** This date's own sale and «Онцлох» (lib/dateDeals.ts), on dates that are still open. */
   sale: ReturnType<typeof dateSale>; featured: boolean;
 };
@@ -29,7 +30,57 @@ type Row = {
 const LOOKAHEAD_MONTHS = 2;
 const AGENDA_PAGE = 12;
 
-export default function DeparturesPageClient({ trips, today: renderedToday, now: renderedNow }: { trips: Trip[]; today: DayKey; now: number }) {
+const AWAY_SHOWN = 6;
+
+/** One departure in the list beside the calendar. */
+function AgendaItem({ row, showDay }: { row: Row; showDay: boolean }) {
+  return (
+    <li>
+      <Link
+        href={`${canonicalPath(`/trips/${row.trip.slug}`)}${row.until ? "" : `?departure=${row.day}`}`}
+        className="group flex gap-4 py-4 focus-ring"
+      >
+        <span className="relative h-20 w-16 shrink-0 overflow-hidden rounded-md bg-sand sm:w-20">
+          {row.trip.image && <Image src={row.trip.image} alt="" fill sizes="80px" className="object-cover" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          {showDay && <span className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-gold-text">{dayTitle(row.day)}</span>}
+          <span className="mt-0.5 line-clamp-2 block text-[14px] font-semibold leading-snug text-foreground group-hover:underline group-hover:decoration-gold group-hover:underline-offset-4">
+            {row.featured && <FeaturedChip className="mr-1.5 align-[1px]" />}
+            {formatTripTitle(row.trip.title)}
+          </span>
+          <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted-foreground">
+            {formatTripDuration(row.trip.durationDays, row.trip.durationNights) && (
+              <>
+                {formatTripDuration(row.trip.durationDays, row.trip.durationNights)}
+                <span aria-hidden="true">·</span>
+              </>
+            )}
+            <span className={cn("font-medium", row.until ? "text-foreground" : !row.open ? "text-destructive" : row.tight ? "text-warning" : "text-success")}>{row.label}</span>
+          </span>
+        </span>
+        <span className="shrink-0 text-right">
+          {row.sale && (
+            <span className="flex items-center justify-end gap-1.5">
+              <WasPrice value={row.sale.original} className="text-[11.5px]" />
+              <SaleChip percent={row.sale.percent} />
+            </span>
+          )}
+          <span className={cn("block text-[14px] font-bold tabular-nums", row.sale ? "text-destructive" : "text-foreground")}>{row.until ? "Хөтөлбөр" : row.price ? formatMnt(row.price) : "Үнэ лавлах"}</span>
+          {row.price && <span className="text-[11px] text-muted-foreground">том хүн</span>}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+export default function DeparturesPageClient({ trips, groups, today: renderedToday, now: renderedNow }: {
+  trips: Trip[];
+  /** Groups that have left, by trip id (server/catalog.ts getTravellingGroups). */
+  groups: Record<string, TravellingGroup[]>;
+  today: DayKey;
+  now: number;
+}) {
   const searchParams = useSearchParams();
   const pathname = usePathname() ?? canonicalPath("/departures");
 
@@ -55,9 +106,10 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
         const seats = availability(departure);
         const price = departure.price ?? trip.price;
         list.push({
+          key: `${trip.id}:${departure.id}`,
           trip,
-          departure,
           day: departureDateKey(departure.startDate),
+          until: null,
           price: hasKnownTripPrice(price) ? price : null,
           open: seats.selectable,
           tight: seats.tone === "tight",
@@ -70,14 +122,23 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
     return list.sort((a, b) => a.day.localeCompare(b.day) || Number(b.open) - Number(a.open));
   }, [trips, now]);
 
+  // Groups that left and are not home yet: shown on the day they left, never counted among the dates on sale.
+  const awayRows = useMemo<Row[]>(() => trips.flatMap((trip) =>
+    (groups[trip.id] ?? []).filter((group) => isAway(group, today, now)).map((group) => ({
+      key: `${trip.id}:away:${group.from}`, trip, day: group.from, until: group.until, price: null, open: false, tight: false,
+      label: `Явж байна · ${formatDepartureDate(group.until)} хүртэл`, sale: null, featured: false,
+    }))).sort((a, b) => b.day.localeCompare(a.day)), [trips, groups, today, now]);
+
   const destinationFilter = searchParams.get("dest");
-  const visibleRows = useMemo(
-    () => (destinationFilter ? rows.filter((row) => tripDestinations(row.trip).some((destination) => destination.key === destinationFilter)) : rows),
-    [rows, destinationFilter],
+  const inDestination = useMemo(
+    () => (row: Row) => !destinationFilter || tripDestinations(row.trip).some((destination) => destination.key === destinationFilter),
+    [destinationFilter],
   );
+  const visibleRows = useMemo(() => rows.filter(inDestination), [rows, inDestination]);
+  const visibleAway = useMemo(() => awayRows.filter(inDestination), [awayRows, inDestination]);
   const destinationOptions = useMemo(() => {
     const counts = new Map<string, { label: string; count: number }>();
-    for (const row of rows) {
+    for (const row of [...rows, ...awayRows]) {
       for (const destination of tripDestinations(row.trip)) {
         const entry = counts.get(destination.key) ?? { label: destination.label, count: 0 };
         entry.count += 1;
@@ -85,14 +146,16 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
       }
     }
     return [...counts].sort((a, b) => b[1].count - a[1].count);
-  }, [rows]);
+  }, [rows, awayRows]);
 
+  // Back to the month the earliest group still away left in, so early January still shows late December.
+  const minMonth = visibleAway.length ? monthOf(visibleAway[visibleAway.length - 1].day) : currentMonth;
   const lastMonth = visibleRows.length ? monthOf(visibleRows[visibleRows.length - 1].day) : currentMonth;
   const maxMonth = addMonths(compareMonths(lastMonth, currentMonth) > 0 ? lastMonth : currentMonth, LOOKAHEAD_MONTHS);
 
   const requested = searchParams.get("month");
   const month: MonthKey =
-    requested && /^\d{4}-\d{2}$/.test(requested) && compareMonths(requested, currentMonth) >= 0 && compareMonths(requested, maxMonth) <= 0
+    requested && /^\d{4}-\d{2}$/.test(requested) && compareMonths(requested, minMonth) >= 0 && compareMonths(requested, maxMonth) <= 0
       ? requested
       : currentMonth;
   const requestedDay = searchParams.get("date");
@@ -123,14 +186,21 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
   }
 
   const monthRows = [...byDay.values()].flat();
+  const awayByDay = new Map<DayKey, Row[]>();
+  for (const row of visibleAway) awayByDay.set(row.day, [...(awayByDay.get(row.day) ?? []), row]);
+  const pastMonth = compareMonths(month, currentMonth) < 0;
   const nextMonthWithDepartures = visibleRows.find((row) => compareMonths(monthOf(row.day), month) > 0)?.day;
   // A month with nothing left still answers "when can I go?": the next open dates.
-  const comingUp = monthRows.length === 0 && !selectedDay
+  const comingUp = monthRows.length === 0 && !selectedDay && !pastMonth
     ? visibleRows.filter((row) => row.open && compareMonths(monthOf(row.day), month) > 0).slice(0, 6)
     : [];
-  const shown = selectedDay ? byDay.get(selectedDay) ?? [] : monthRows.length ? monthRows : comingUp;
+  const shown = selectedDay
+    ? [...(byDay.get(selectedDay) ?? []), ...(awayByDay.get(selectedDay) ?? [])]
+    : pastMonth ? visibleAway.filter((row) => monthOf(row.day) === month) : monthRows.length ? monthRows : comingUp;
+  const awayBelow = selectedDay || pastMonth ? [] : visibleAway;
   // A busy month lists dozens of departures; the first dozen, then the rest on request.
   const listKey = `${month}|${selectedDay ?? ""}|${destinationFilter ?? ""}`;
+  const [allAway, setAllAway] = useState(false);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const listed = selectedDay || expandedKey === listKey ? shown : shown.slice(0, AGENDA_PAGE);
   const tripCount = new Set(monthRows.map((row) => row.trip.id)).size;
@@ -142,7 +212,7 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
           <button
             type="button"
             onClick={() => setParams({ month: addMonths(month, -1), date: null })}
-            disabled={compareMonths(month, currentMonth) <= 0}
+            disabled={compareMonths(month, minMonth) <= 0}
             aria-label="Өмнөх сар"
             className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-foreground transition-colors hover:border-foreground/40 focus-ring disabled:cursor-not-allowed disabled:opacity-35"
           >
@@ -204,7 +274,12 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
             <span className="font-semibold text-foreground">{monthRows.length}</span> хөдлөлт. Өдрөө сонгоод тухайн өдөр гарах аяллуудыг харна уу.
           </>
         ) : (
-          "Энэ сард товлосон хөдлөлт алга."
+          pastMonth ? "Энэ сард хөдөлсөн, одоо явж байгаа аяллууд." : "Энэ сард товлосон хөдлөлт алга."
+        )}
+        {awayBelow.length > 0 && (
+          <a href="#away" className="mt-2 flex w-fit items-center gap-1.5 rounded-sm text-[13px] font-semibold text-foreground underline decoration-gold underline-offset-4 focus-ring">
+            <Plane className="h-3.5 w-3.5" aria-hidden="true" /> Одоо явж байгаа {awayBelow.length} аялал ↓
+          </a>
         )}
       </p>
 
@@ -217,6 +292,7 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
             {monthGrid(month).map((cell, index) => {
               if (!cell) return <span key={`blank-${index}`} aria-hidden="true" />;
               const dayRows = byDay.get(cell.key) ?? [];
+              const awayCount = awayByDay.get(cell.key)?.length ?? 0;
               const openRows = dayRows.filter((row) => row.open);
               const past = cell.key < today;
               const isToday = cell.key === today;
@@ -227,26 +303,27 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
                   key={cell.key}
                   type="button"
                   data-day={cell.key}
-                  disabled={past || dayRows.length === 0}
+                  disabled={awayCount === 0 && (past || dayRows.length === 0)}
                   aria-pressed={active}
                   onClick={() => {
                     setParams({ date: active ? null : cell.key });
-                    if (!active) track("calendar_select", { properties: { day: cell.key, departures: dayRows.length } });
+                    if (!active) track("calendar_select", { properties: { day: cell.key, departures: dayRows.length + awayCount } });
                   }}
                   className={cn(
                     "relative flex min-h-[3.75rem] flex-col items-start rounded-md border p-1.5 text-left transition-colors focus-ring sm:min-h-[5.5rem] sm:p-2",
                     // Empty days keep a faint outline, so a week with nothing on Mondays still reads as a calendar.
-                    dayRows.length === 0 && "border-border/40",
+                    dayRows.length === 0 && awayCount === 0 && "border-border/40",
                     dayRows.length > 0 && !active && "border-border bg-card hover:border-foreground/35",
                     active && "border-primary bg-primary text-primary-foreground",
-                    past && "opacity-40",
+                    awayCount > 0 && dayRows.length === 0 && !active && "border-primary/35 bg-primary/10 hover:border-primary",
+                    past && awayCount === 0 && "opacity-40",
                     allFull && !active && "bg-secondary/60",
                   )}
                 >
                   <span
                     className={cn(
                       "text-[13px] tabular-nums sm:text-sm",
-                      dayRows.length ? "font-semibold" : "text-muted-foreground",
+                      dayRows.length || awayCount ? "font-semibold" : "text-muted-foreground",
                       isToday && !active && "flex h-6 w-6 items-center justify-center rounded-full bg-gold text-navy-night",
                     )}
                   >
@@ -254,7 +331,7 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
                   </span>
                   {/* Named by what it shows plus the full date, so the spoken name contains the visible one. */}
                   <span className="sr-only">
-                    {`, ${dayTitle(cell.key)}${dayRows.length ? `: ${dayRows.length} хөдлөлт${allFull ? ", бүгд дүүрсэн" : ""}` : ""}`}
+                    {`, ${dayTitle(cell.key)}${dayRows.length ? `: ${dayRows.length} хөдлөлт${allFull ? ", бүгд дүүрсэн" : ""}` : ""}${awayCount ? `: ${awayCount} аялал явж байна` : ""}`}
                   </span>
                   {dayRows.length > 0 && (
                     <>
@@ -276,6 +353,12 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
                       </span>
                     </>
                   )}
+                  {awayCount > 0 && (
+                    <span className={cn("flex items-center gap-1 text-[10.5px] font-semibold leading-tight sm:text-[11px]", dayRows.length ? "mt-1" : "mt-auto", active ? "text-primary-foreground" : "text-foreground")} aria-hidden="true">
+                      <Plane className="h-3 w-3 shrink-0" />
+                      {awayCount}<span className="hidden sm:inline">явж байна</span>
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -284,13 +367,14 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
             <li className="flex items-center gap-2"><span className="h-4 w-4 rounded-full bg-gold" aria-hidden="true" /> Өнөөдөр</li>
             <li className="flex items-center gap-2"><span className="h-4 w-4 rounded border border-border bg-card" aria-hidden="true" /> Хөдлөлттэй өдөр</li>
             <li className="flex items-center gap-2"><span className="h-4 w-4 rounded border border-border bg-secondary/60" aria-hidden="true" /> <span className="line-through">Дүүрсэн</span></li>
+            {visibleAway.length > 0 && <li className="flex items-center gap-2"><span className="flex h-4 w-4 items-center justify-center rounded border border-primary/35 bg-primary/10 text-foreground" aria-hidden="true"><Plane className="h-2.5 w-2.5" /></span> Одоо явж байна</li>}
           </ul>
         </div>
 
         <section aria-live="polite" aria-label={selectedDay ? dayTitle(selectedDay) : comingUp.length ? "Ойрын хөдлөлтүүд" : "Энэ сарын хөдлөлтүүд"}>
           <div className="flex items-baseline justify-between gap-3 border-b border-border pb-3">
             <h3 className="text-[15px] font-semibold text-foreground">
-              {selectedDay ? dayTitle(selectedDay) : comingUp.length ? "Энэ сард хөдлөлт алга — ойрын хөдлөлтүүд" : "Энэ сарын хөдлөлтүүд"}
+              {selectedDay ? dayTitle(selectedDay) : pastMonth ? "Одоо явж байгаа аялал" : comingUp.length ? "Энэ сард хөдлөлт алга — ойрын хөдлөлтүүд" : "Энэ сарын хөдлөлтүүд"}
             </h3>
             {selectedDay && (
               <button type="button" onClick={() => setParams({ date: null })} className="rounded-sm text-[13px] font-semibold text-muted-foreground underline underline-offset-4 hover:text-foreground focus-ring">
@@ -331,42 +415,7 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
           ) : (
             <ol className="divide-y divide-border">
               {listed.map((row) => (
-                <li key={`${row.trip.id}:${row.departure.id}`}>
-                  <Link
-                    href={`${canonicalPath(`/trips/${row.trip.slug}`)}?departure=${row.day}`}
-                    className="group flex gap-4 py-4 focus-ring"
-                  >
-                    <span className="relative h-20 w-16 shrink-0 overflow-hidden rounded-md bg-sand sm:w-20">
-                      {row.trip.image && <Image src={row.trip.image} alt="" fill sizes="80px" className="object-cover" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      {!selectedDay && <span className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-gold-text">{dayTitle(row.day)}</span>}
-                      <span className="mt-0.5 line-clamp-2 block text-[14px] font-semibold leading-snug text-foreground group-hover:underline group-hover:decoration-gold group-hover:underline-offset-4">
-                        {row.featured && <FeaturedChip className="mr-1.5 align-[1px]" />}
-                        {formatTripTitle(row.trip.title)}
-                      </span>
-                      <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted-foreground">
-                        {formatTripDuration(row.trip.durationDays, row.trip.durationNights) && (
-                          <>
-                            {formatTripDuration(row.trip.durationDays, row.trip.durationNights)}
-                            <span aria-hidden="true">·</span>
-                          </>
-                        )}
-                        <span className={cn("font-medium", !row.open ? "text-destructive" : row.tight ? "text-warning" : "text-success")}>{row.label}</span>
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      {row.sale && (
-                        <span className="flex items-center justify-end gap-1.5">
-                          <WasPrice value={row.sale.original} className="text-[11.5px]" />
-                          <SaleChip percent={row.sale.percent} />
-                        </span>
-                      )}
-                      <span className={cn("block text-[14px] font-bold tabular-nums", row.sale ? "text-destructive" : "text-foreground")}>{row.price ? formatMnt(row.price) : "Үнэ лавлах"}</span>
-                      {row.price && <span className="text-[11px] text-muted-foreground">том хүн</span>}
-                    </span>
-                  </Link>
-                </li>
+                <AgendaItem key={row.key} row={row} showDay={!selectedDay} />
               ))}
             </ol>
           )}
@@ -378,6 +427,25 @@ export default function DeparturesPageClient({ trips, today: renderedToday, now:
             >
               Бүх {shown.length} хөдлөлтийг харах
             </button>
+          )}
+          {awayBelow.length > 0 && (
+            <div id="away" className="mt-10 scroll-mt-28">
+              <h3 className="flex items-center gap-2 border-b border-border pb-3 text-[15px] font-semibold text-foreground">
+                <Plane className="h-4 w-4" aria-hidden="true" /> Одоо явж байгаа аялал
+              </h3>
+              <ol className="divide-y divide-border">
+                {(allAway ? awayBelow : awayBelow.slice(0, AWAY_SHOWN)).map((row) => <AgendaItem key={row.key} row={row} showDay />)}
+              </ol>
+              {!allAway && awayBelow.length > AWAY_SHOWN && (
+                <button
+                  type="button"
+                  onClick={() => setAllAway(true)}
+                  className="mt-2 inline-flex h-11 w-full items-center justify-center rounded-full border border-border bg-card text-[14px] font-semibold text-foreground transition-colors hover:border-foreground/40 focus-ring"
+                >
+                  Явж байгаа {awayBelow.length} аяллыг бүгдийг харах
+                </button>
+              )}
+            </div>
           )}
         </section>
       </div>

@@ -14,7 +14,9 @@ import { destinationCounts } from "@/lib/destinations";
 import { formatCategoryName } from "@/lib/tripDisplay";
 import { type SiteNav } from "@/lib/siteNav";
 import { finishedTrips, onSale } from "@/server/onSale";
-import { isTravelling, travelWindow } from "@/lib/travellingTrip";
+import { departedGroups, type TravellingGroup } from "@/lib/travellingGroups";
+import { departureDateKey } from "@/lib/departureDate";
+import { addDays, isTravelling, travelWindow } from "@/lib/travellingTrip";
 import { ulaanbaatarDay } from "@/lib/calendar";
 
 /**
@@ -148,6 +150,29 @@ const readTravellingTrips = cache(pageData("travelling-trips", loadTravellingTri
 export async function getTravellingTrips(now = Date.now()): Promise<Trip[]> {
   return (await readTravellingTrips()).filter((trip) => isTravelling(trip.travelling, now));
 }
+
+/** Every public trip's groups that left and may still be away, by trip id: the calendar checks them against today. */
+async function loadTravellingGroups(): Promise<Record<string, TravellingGroup[]>> {
+  const rows = await withPrismaRetry(() =>
+    prisma.$queryRaw<{ id: string; days: number | null; listed: unknown; departures: { start: string; status: string }[] }[]>`
+      SELECT t.id, t."durationDays" AS days, t."sourceMetadata"->'departure_dates_resolved' AS listed,
+        json_agg(json_build_object('start', to_char(d."startDate", 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'status', d.status::text) ORDER BY d."startDate") AS departures
+      FROM "Trip" t JOIN "Departure" d ON d."tripId" = t.id
+      WHERE (t."isPublished" OR t."sourceMetadata"->>'publicInfoOnly' = 'true')
+        AND d."startDate" > now() - interval '90 days'
+      GROUP BY t.id`,
+  );
+  const today = ulaanbaatarDay();
+  const soon = addDays(today, 2);
+  return Object.fromEntries(rows.flatMap((row) => {
+    const listed = Array.isArray(row.listed) ? row.listed.map((entry) => String((entry as { ymd?: unknown } | null)?.ymd ?? "")) : [];
+    const groups = departedGroups(row.departures.map((entry) => ({ ...entry, day: departureDateKey(entry.start) })), listed, row.days)
+      .filter((group) => group.until >= today && group.from <= soon);
+    return groups.length ? [[row.id, groups] as const] : [];
+  }));
+}
+
+export const getTravellingGroups = cache(pageData("travelling-groups", loadTravellingGroups, () => [TRIP_LISTS]));
 
 /** What the public «Бүх аялал» file reads: every published trip with its bookable dates, at this brand's fares. */
 /** The published trips and their bookable dates, with only what the «Бүх аялал» file prints: the kept copy stays small. */
