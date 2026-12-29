@@ -29,6 +29,7 @@ import { track } from "@/lib/analytics";
 import { monthChipLabel } from "@/lib/calendar";
 import { canonicalPath } from "@/lib/locales";
 import { formatCategoryName } from "@/lib/tripDisplay";
+import { searchTrips } from "@/lib/tripSearch";
 import type { Trip } from "@/types/trip";
 import { cn } from "@/lib/utils";
 
@@ -108,13 +109,22 @@ export default function CatalogBrowser({
     return { categories, tags, month: (key: string) => monthChipLabel(key, currentYear) };
   }, [trips, currentYear]);
 
-  const facets = useMemo(() => catalogFacets(trips, filters, now, labels, prices), [trips, filters, now, labels, prices]);
+  // The words are looked up in the whole list at once (the nearest name depends on what else there is); the other
+  // filters then narrow what was found.
+  const found = useMemo(() => {
+    const { items, nearest } = searchTrips([...trips, ...travelling], filters.q);
+    const kept = new Set(items);
+    return { nearest, trips: trips.filter((trip) => kept.has(trip)), travelling: travelling.filter((trip) => kept.has(trip)) };
+  }, [trips, travelling, filters.q]);
+  const narrowing = useMemo(() => ({ ...filters, q: "" }), [filters]);
+
+  const facets = useMemo(() => catalogFacets(found.trips, narrowing, now, labels, prices), [found, narrowing, now, labels, prices]);
   const results = useMemo(
-    () => sortTrips(trips.filter((trip) => tripMatches(trip, filters, now, undefined, prices)), filters.sort, now),
-    [trips, filters, now, prices],
+    () => sortTrips(found.trips.filter((trip) => tripMatches(trip, narrowing, now, undefined, prices)), filters.sort, now),
+    [found, narrowing, filters.sort, now, prices],
   );
 
-  const onTheRoad = useMemo(() => travelling.filter((trip) => tripMatches(trip, filters, now, undefined, prices)), [travelling, filters, now, prices]);
+  const onTheRoad = useMemo(() => found.travelling.filter((trip) => tripMatches(trip, narrowing, now, undefined, prices)), [found, narrowing, now, prices]);
 
   // "Show more" resets whenever the filters change.
   const filterKey = filtersToQuery(filters);
@@ -227,6 +237,10 @@ export default function CatalogBrowser({
                 </button>
               </li>
             </ul>
+          )}
+
+          {found.nearest && results.length > 0 && (
+            <p className="mt-4 text-[14px] text-foreground">«{filters.q.trim()}» гэж яг таарах нэр алга. Хамгийн ойр аяллууд:</p>
           )}
 
           {onTheRoad.length > 0 && (

@@ -8,7 +8,7 @@ import { menuFieldsChanged } from "@/lib/siteNav";
 import { queueTripSync, deliverTripSync } from "@/server/tripSyncQueue";
 import { sweepTripSyncSoon } from "@/server/tripSyncSweep";
 import { getTravellingTrips, getTripSummaries } from "@/server/catalog";
-import { matchesQuery } from "@/lib/catalogFilters";
+import { searchTrips } from "@/lib/tripSearch";
 import {
   TRIP_INCLUDE,
   assertFaresNotNegative,
@@ -58,10 +58,10 @@ export const GET = handler(async (req: Request) => {
 
   // Card-sized records: the full trip (itinerary, fare tables) is served by
   // /api/trips/[id] to the one page that draws it.
-  const trips = (await getTripSummaries()).filter((trip) =>
+  const listed = (await getTripSummaries()).filter((trip) =>
     (!categoryId || trip.categoryId === categoryId || trip.categories.some((category) => category.id === categoryId)) &&
-    (featured !== "true" || trip.isFeatured) &&
-    (!search || matchesQuery(trip, search)));
+    (featured !== "true" || trip.isFeatured));
+  const trips = search ? searchTrips(listed, search).items : listed;
 
   return publicCache(NextResponse.json(trips));
 });

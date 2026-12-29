@@ -1,9 +1,10 @@
 import type { Trip } from "@/types/trip";
 import { availability, startingPrice, upcomingDepartures } from "./departures";
 import { departureDateKey } from "./departureDate.js";
-import { fold, tripDestinations } from "./destinations";
+import { tripDestinations } from "./destinations";
 import { hasKnownTripPrice } from "./pricing";
 import { isSaleTrip } from "./tripMarketing";
+import { searchTrips } from "./tripSearch";
 
 /**
  * The catalogue's search, filters and sort as one pure module, so the page,
@@ -147,31 +148,11 @@ function categoryIds(trip: CatalogTrip): string[] {
   return [trip.categoryId, ...trip.categories.map((category) => category.id)].filter((id): id is string => Boolean(id));
 }
 
-function searchText(trip: CatalogTrip): string {
-  return fold([
-    trip.title,
-    trip.summary,
-    trip.country,
-    trip.city,
-    ...(trip.destinations ?? []),
-    ...tripDestinations(trip).flatMap((destination) => [destination.label, destination.country, ...destination.terms]),
-    ...trip.categories.map((category) => category.categoryName),
-    ...trip.tags.map((tag) => tag.name),
-  ].filter(Boolean).join(" "));
-}
-
-export function matchesQuery(trip: CatalogTrip, query: string): boolean {
-  const words = fold(query).split(" ").filter(Boolean);
-  if (!words.length) return true;
-  const text = searchText(trip);
-  return words.every((word) => text.includes(word));
-}
-
 type Facet = "destinations" | "categories" | "months" | "durations" | "price" | "tags" | "available" | "sale" | "featured";
 
 /** Whether a trip passes every active filter, optionally ignoring one facet (for that facet's own counts). */
 export function tripMatches(trip: CatalogTrip, filters: CatalogFilters, now: number, ignore?: Facet, prices: PriceRange[] = PRICES): boolean {
-  if (!matchesQuery(trip, filters.q)) return false;
+  if (filters.q.trim() && !searchTrips([trip], filters.q).items.length) return false;
   if (ignore !== "destinations" && filters.destinations.length) {
     const keys = tripDestinations(trip).map((destination) => destination.key);
     if (!filters.destinations.some((key) => keys.includes(key))) return false;

@@ -11,18 +11,19 @@ import { ArrowRight, CalendarDays, Loader2, MapPin, Search, X } from "lucide-rea
 import { api } from "@/lib/api";
 import { track } from "@/lib/analytics";
 import { canonicalPath } from "@/lib/locales";
-import { matchesQuery, sortTrips } from "@/lib/catalogFilters";
-import { fold } from "@/lib/destinations";
+import { sortTrips } from "@/lib/catalogFilters";
+import { destinationByKey } from "@/lib/destinations";
 import { formatDepartureDate, startingPrice } from "@/lib/departures";
 import { formatMnt, hasKnownTripPrice } from "@/lib/pricing";
 import { tripStatus } from "@/lib/tripStatus";
 import { formatTripDuration, formatTripTitle } from "@/lib/tripDisplay";
+import { searchPlaces, searchTrips } from "@/lib/tripSearch";
 import { destinationHref, type SiteNav } from "@/lib/siteNav";
 import type { Trip } from "@/types/trip";
 
 /**
- * Site-wide trip search. Matches the same way the catalogue does (folded
- * Mongolian, Latin place names), shows places and trips as you type, and
+ * Site-wide trip search. Matches the same way the catalogue does (by sound,
+ * in either alphabet, then by nearest spelling), shows places and trips as you type, and
  * Enter opens the full catalogue with the query applied.
  */
 export default function SearchDialog({
@@ -55,15 +56,17 @@ export default function SearchDialog({
 
   const trimmed = query.trim();
   const places = useMemo(() => {
-    const needle = fold(trimmed);
-    if (!needle) return nav.destinations.slice(0, 8);
-    return nav.destinations.filter((destination) => fold(`${destination.label} ${destination.country}`).includes(needle)).slice(0, 6);
+    if (!trimmed) return nav.destinations.slice(0, 8);
+    return searchPlaces(nav.destinations, trimmed, (place) => [place.label, place.country, ...(destinationByKey(place.key)?.terms ?? [])]).slice(0, 6);
   }, [nav.destinations, trimmed]);
 
   const results = useMemo(() => {
     if (!trimmed || !trips) return [];
-    const onTheRoad = (travelling ?? []).filter((trip) => matchesQuery(trip, trimmed)).slice(0, 3);
-    return [...sortTrips(trips.filter((trip) => matchesQuery(trip, trimmed)), "soonest", now).slice(0, 6), ...onTheRoad];
+    const found = new Set(searchTrips([...trips, ...(travelling ?? [])], trimmed).items);
+    return [
+      ...sortTrips(trips.filter((trip) => found.has(trip)), "soonest", now).slice(0, 6),
+      ...(travelling ?? []).filter((trip) => found.has(trip)).slice(0, 3),
+    ];
   }, [trips, travelling, trimmed, now]);
 
   const close = () => onOpenChange(false);
