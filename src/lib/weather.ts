@@ -115,6 +115,8 @@ export type TripWeatherReport = {
   now: { place: number; days: ForecastDay[] }[];
   /** Usual day-high / night-low across the trip's own dates (for the packing line). */
   usual: { hi: number; lo: number } | null;
+  /** Today in Ulaanbaatar, so a traveller can compare. */
+  home: { hi: number; lo: number } | null;
   /** First date a real forecast will exist for this departure's first day. */
   forecastFrom: string | null;
   /** Packing advice for the whole trip period. */

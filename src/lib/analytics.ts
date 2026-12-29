@@ -118,6 +118,7 @@ export function getRecentlyViewed(): string[] {
  */
 export type TrackedEvent =
   | "share_click"
+  | "brochure_download"
   | "save_toggle"
   | "phone_click"
   | "messenger_click"

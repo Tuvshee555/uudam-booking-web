@@ -14,6 +14,8 @@ export default function imageLoader({ src: saved, width, quality }: { src: strin
     // c_limit never upscales; f_auto serves AVIF/WebP where the browser takes it.
     return src.replace("/image/upload/", `/image/upload/f_auto,q_${quality ?? "auto"},w_${width},c_limit/`);
   }
+  // Hotel photos ship with the site in two widths (table `Hotel`, folder public/hotels).
+  if (src.startsWith("/hotels/")) return width <= 640 ? src.replace(/\.webp$/, "-640.webp") : src;
   if (src.startsWith("https://images.unsplash.com/")) {
     const url = new URL(src);
     url.searchParams.set("w", String(width));

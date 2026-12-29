@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { CalendarClock, Info, Plane, Shirt, Umbrella } from "lucide-react";
+import { Luggage, Route, Umbrella } from "lucide-react";
 
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -11,17 +11,11 @@ import {
   shortDate,
   weatherIcon,
   weatherLabel,
+  weatherMood,
   weekdayShort,
   type TripWeatherDay,
   type TripWeatherReport,
 } from "@/lib/weather";
-
-/** Fired by the booking/enquiry date pickers so the weather follows the chosen departure. */
-export const DEPARTURE_SELECT_EVENT = "uudam:departure-select";
-
-export function announceDepartureSelect(ymd: string) {
-  window.dispatchEvent(new CustomEvent<string>(DEPARTURE_SELECT_EVENT, { detail: ymd }));
-}
 
 /** The trip's weather for one departure — shared by the section and the section nav. */
 export function useTripWeather(tripKey: string | undefined, date?: string | null) {
@@ -36,20 +30,6 @@ export function useTripWeather(tripKey: string | undefined, date?: string | null
   });
 }
 
-/** Follow the departure picked in the booking panel. */
-export function useAnnouncedDeparture(initial?: string | null) {
-  const [date, setDate] = useState<string | null>(initial ?? null);
-  useEffect(() => {
-    const onSelect = (event: Event) => {
-      const ymd = (event as CustomEvent<string>).detail;
-      if (typeof ymd === "string" && /^\d{4}-\d{2}-\d{2}$/.test(ymd)) setDate(ymd);
-    };
-    window.addEventListener(DEPARTURE_SELECT_EVENT, onSelect);
-    return () => window.removeEventListener(DEPARTURE_SELECT_EVENT, onSelect);
-  }, []);
-  return [date, setDate] as const;
-}
-
 function WeatherIcon({ code, className }: { code: string; className?: string }) {
   return (
     // Animated SVGs (SMIL); an <img> keeps each icon's internal ids isolated.
@@ -58,252 +38,145 @@ function WeatherIcon({ code, className }: { code: string; className?: string }) 
   );
 }
 
-function DayTile({ day, placeName, placeChanged }: { day: TripWeatherDay; placeName: string | null; placeChanged: boolean }) {
-  const typical = day.source === "typical";
-  const hasWeather = day.symbol && day.hi !== null && day.lo !== null;
+/** The sky the panel is painted with. Every stop keeps white text above 4.5:1. */
+const SKY: Record<ReturnType<typeof weatherMood>, string> = {
+  sun: "linear-gradient(165deg, #0a3f73 0%, #1668ab 62%, #1f72b5 100%)",
+  cloud: "linear-gradient(165deg, #22384c 0%, #3f5a72 62%, #4a657c 100%)",
+  rain: "linear-gradient(165deg, #16293b 0%, #2f4a61 62%, #3b566d 100%)",
+  snow: "linear-gradient(165deg, #21405f 0%, #3f6385 62%, #4a6d8f 100%)",
+  night: "linear-gradient(165deg, #0b1c30 0%, #1f3a58 100%)",
+};
 
-  return (
-    <li
-      data-date={day.date}
-      className={cn(
-        "flex min-w-[112px] snap-start flex-col rounded-xl border p-3 text-center sm:min-w-0",
-        typical ? "border-dashed border-border bg-secondary/30" : "border-border bg-card shadow-sm",
-      )}
-      title={hasWeather ? weatherLabel(day.symbol!) : undefined}
-    >
-      <span className="text-[11px] font-bold uppercase tracking-wide text-primary">{day.day}-р өдөр</span>
-      <span className="text-xs text-muted-foreground">
-        {weekdayShort(day.date)} · {shortDate(day.date)}
-      </span>
-      <span
-        className={cn(
-          "mt-1 truncate text-xs font-semibold",
-          placeChanged ? "text-foreground" : "text-muted-foreground",
-        )}
-      >
-        {placeName ?? "Замд"}
-      </span>
-
-      {hasWeather ? (
-        <>
-          <WeatherIcon code={day.symbol!} className={cn("mx-auto my-1 h-14 w-14", typical && "opacity-80")} />
-          <span className="text-sm">
-            <span className="font-bold tabular-nums">{roundTemp(day.hi!)}°</span>
-            <span className="text-muted-foreground"> / </span>
-            <span className="tabular-nums text-muted-foreground">{roundTemp(day.lo!)}°</span>
-          </span>
-          <span
-            className={cn(
-              "mt-0.5 flex items-center justify-center gap-0.5 text-[11px]",
-              (typical ? (day.rainChance ?? 0) >= 30 : (day.precipMm ?? 0) >= 1)
-                ? "text-sky-700 dark:text-sky-400"
-                : "text-muted-foreground",
-            )}
-          >
-            <Umbrella className="h-3 w-3" />
-            {typical ? `${day.rainChance ?? 0}%` : `${Math.round(day.precipMm ?? 0)} мм`}
-          </span>
-          <span
-            className={cn(
-              "mt-2 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold",
-              typical ? "bg-muted text-muted-foreground" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-            )}
-          >
-            {typical ? "Ердийн" : "Таамаг"}
-          </span>
-        </>
-      ) : (
-        <span className="my-3 flex flex-col items-center gap-1 text-xs text-muted-foreground">
-          <Plane className="h-6 w-6" />
-          Аялалд гарах / буцах
-        </span>
-      )}
-    </li>
-  );
+/** Warm to cold, the colour of a day's bar. */
+function heat(temp: number): string {
+  if (temp >= 28) return "#ff9a3d";
+  if (temp >= 20) return "#ffc74a";
+  if (temp >= 12) return "#f3e08a";
+  if (temp >= 3) return "#a9dfe8";
+  if (temp >= -8) return "#9cc9f5";
+  return "#d5e4ff";
 }
 
-/**
- * The trip is further out than any forecast: show what it is like in its
- * cities right now — labelled "now", never presented as the trip's weather.
- */
-function NowRows({ report }: { report: TripWeatherReport }) {
-  return (
-    <div className="mt-3 space-y-3">
-      <p className="flex gap-2 rounded-xl border border-gold/50 bg-gold/10 px-3 py-2.5 text-sm">
-        <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-navy dark:text-gold" />
-        <span>
-          {report.forecastFrom ? (
-            <>
-              Таны аяллын өдрүүдийн урьдчилсан мэдээ{" "}
-              <span className="font-semibold">{shortDate(report.forecastFrom)}</span>-наас энд автоматаар гарна.{" "}
-            </>
-          ) : null}
-          Одоогоор очих хотуудын цаг агаарыг харуулав.
-        </span>
-      </p>
+const known = (day: TripWeatherDay): day is TripWeatherDay & { hi: number; lo: number } => day.hi !== null && day.lo !== null;
+const isWet = (day: TripWeatherDay) => day.source === "typical" ? (day.rainChance ?? 0) >= 30 : (day.precipMm ?? 0) >= 1;
+const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+const degrees = (value: number) => `${roundTemp(value)}°`.replace("-", "−");
 
-      {report.now.map((entry) => {
-        const place = report.places[entry.place];
-        return (
-          <div key={entry.place} className="rounded-xl border border-border bg-card p-3 sm:flex sm:items-center sm:gap-4">
-            <div className="mb-2 shrink-0 sm:mb-0 sm:w-32">
-              <p className="truncate font-bold">{place?.name}</p>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
-                Одоо · {place?.country}
-              </p>
-            </div>
-            <ol tabIndex={0} aria-label="Хотын цаг агаар" className="no-scrollbar -mx-1 flex flex-1 gap-1.5 overflow-x-auto px-1 sm:grid sm:grid-cols-5 sm:overflow-visible">
-              {entry.days.map((day, index) => (
-                <li
-                  key={day.date}
-                  className="flex min-w-[64px] flex-col items-center rounded-lg bg-secondary/40 px-1 py-1.5 text-center"
-                  title={weatherLabel(day.symbol)}
-                >
-                  <span className="text-[11px] font-semibold">{index === 0 ? "Өнөөдөр" : weekdayShort(day.date)}</span>
-                  <span className="text-[10px] text-muted-foreground">{shortDate(day.date)}</span>
-                  <WeatherIcon code={day.symbol} className="my-0.5 h-10 w-10 sm:h-12 sm:w-12" />
-                  <span className="text-xs">
-                    <span className="font-bold tabular-nums">{roundTemp(day.hi)}°</span>
-                    <span className="text-muted-foreground"> / {roundTemp(day.lo)}°</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
+/** One column a day on one temperature scale, so a colder city or night is seen before it is read. */
+function DayChart({ report }: { report: TripWeatherReport }) {
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (strip.current) strip.current.scrollLeft = 0; }, [report.departure]);
+  const { days } = report;
+  const warmest = Math.max(...days.filter(known).map((day) => day.hi));
+  const coldest = Math.min(...days.filter(known).map((day) => day.lo));
+  const span = Math.max(warmest - coldest, 6);
+  const HEIGHT = 84;
+  // The days spent in one city, side by side under its name.
+  const stays = days.reduce<Array<{ place: number | null; from: number; count: number }>>((all, day, index) => {
+    const last = all[all.length - 1];
+    if (last && last.place === day.place) last.count += 1;
+    else all.push({ place: day.place, from: index, count: 1 });
+    return all;
+  }, []);
+
+  return (
+    <div ref={strip} tabIndex={0} role="group" aria-label="Өдөр тутмын цаг агаар" className="no-scrollbar -mx-5 overflow-x-auto px-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold sm:-mx-7 sm:px-7">
+      <div className="grid gap-x-1" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(60px, 1fr))` }}>
+        {stays.map((stay) => (
+          <p key={stay.from} style={{ gridColumn: `${stay.from + 1} / span ${stay.count}` }} className={cn("mb-3 min-w-0 border-b-2 pb-1.5 text-[13.5px] font-semibold", stay.place === null ? "border-white/25" : "border-gold")}>
+            <span className="sticky left-0 block truncate">{stay.place === null ? "Замд" : report.places[stay.place]?.name}</span>
+          </p>
+        ))}
+        {days.map((day) => (
+          <div key={day.date} data-date={day.date} className="flex flex-col items-center text-center" title={day.symbol ? weatherLabel(day.symbol) : undefined}>
+            <p className="text-[13px] font-semibold">{day.day}-р өдөр</p>
+            <p className="text-[12px] tabular-nums text-white/85">{weekdayShort(day.date)} {shortDate(day.date)}</p>
+            {known(day) && day.symbol ? (
+              <>
+                <WeatherIcon code={day.symbol} className="h-14 w-14" />
+                <div className="relative w-full" style={{ height: HEIGHT + 46 }}>
+                  <div className="absolute inset-x-0 flex flex-col items-center" style={{ top: ((warmest - day.hi) / span) * HEIGHT }}>
+                    <span className="text-[16px] font-bold leading-5 tabular-nums">{degrees(day.hi)}</span>
+                    <span className="my-0.5 w-2 rounded-full" style={{ height: Math.max(((day.hi - day.lo) / span) * HEIGHT, 8), background: `linear-gradient(${heat(day.hi)}, ${heat(day.lo)})` }} aria-hidden="true" />
+                    <span className="text-[14px] leading-5 tabular-nums text-white/90">{degrees(day.lo)}</span>
+                  </div>
+                </div>
+                {days.some(isWet) && <p className="mt-1 flex h-5 items-center gap-1 text-[12px] tabular-nums">
+                  {isWet(day) && <><Umbrella className="h-3.5 w-3.5" aria-label="Бороо" />{day.source === "typical" ? `${day.rainChance}%` : `${Math.round(day.precipMm ?? 0)} мм`}</>}
+                </p>}
+              </>
+            ) : <Route className="mt-8 h-6 w-6 text-white/70" aria-hidden="true" />}
           </div>
-        );
-      })}
+        ))}
+      </div>
     </div>
   );
 }
 
 /**
- * Weather for the traveller's own trip days, in the city they are in each
- * day: the real forecast where one exists (≤ ~9 days ahead), otherwise that
- * date's long-term normal — always labelled, never passed off as a forecast.
+ * Weather for the traveller's own trip days, in the city they are in each day: the real forecast where one exists
+ * (about 9 days ahead), otherwise that date's long-term normal, always said so, never passed off as a forecast.
  */
-export default function TripWeather({
-  report,
-  onSelectDeparture,
-}: {
-  report: TripWeatherReport;
-  onSelectDeparture: (ymd: string) => void;
-}) {
-  const stripRef = useRef<HTMLOListElement>(null);
-  const days = report.days;
-  const anyTypical = days.some((d) => d.source === "typical");
-  const anyForecast = days.some((d) => d.source === "forecast");
-  const route = useMemo(() => {
-    const seen: number[] = [];
-    for (const d of days) if (d.place !== null && !seen.includes(d.place)) seen.push(d.place);
-    return seen.map((i) => report.places[i]?.name).filter(Boolean).join(" → ");
-  }, [days, report.places]);
-
-  // New departure → start the strip from day 1 again.
-  useEffect(() => {
-    if (stripRef.current) stripRef.current.scrollLeft = 0;
-  }, [report.departure]);
+export default function TripWeather({ report }: { report: TripWeatherReport }) {
+  const days = report.days.filter(known);
+  if (!days.length) return null;
+  const hi = mean(days.map((day) => day.hi));
+  const lo = mean(days.map((day) => day.lo));
+  const typical = days.every((day) => day.source === "typical");
+  const mixed = !typical && days.some((day) => day.source === "typical");
+  // The sky most of the days have.
+  const symbols = days.flatMap((day) => day.symbol ? [day.symbol] : []);
+  const symbol = symbols.sort((a, b) => symbols.filter((item) => item === b).length - symbols.filter((item) => item === a).length)[0] ?? "fair_day";
+  const wet = days.filter(isWet).length;
+  // Some cloud on a dry day is still a bright day.
+  const sky = SKY[symbol.startsWith("partlycloudy") ? "sun" : weatherMood(symbol)];
+  const warmer = report.home ? Math.round(hi - report.home.hi) : 0;
 
   return (
     <div>
-      {report.departures.length > 1 && (
-        <div className="no-scrollbar -mx-1 mb-4 flex gap-2 overflow-x-auto px-1" role="tablist" aria-label="Гарах огноо">
-          {report.departures.slice(0, 12).map((date) => (
-            <button
-              key={date}
-              type="button"
-              role="tab"
-              aria-selected={date === report.departure}
-              onClick={() => {
-                announceDepartureSelect(date);
-                onSelectDeparture(date);
-              }}
-              className={cn(
-                "shrink-0 rounded-full border px-3 py-1.5 text-sm font-semibold tabular-nums transition-colors",
-                date === report.departure
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
-              )}
-            >
-              {shortDate(date)}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <p className="text-sm">
-        <span className="font-semibold">
-          {report.departure
-            ? `${shortDate(days[0].date)} – ${shortDate(days[days.length - 1].date)}`
-            : "Гарах огноо тодорхойгүй — ойрын өдрүүд"}
-        </span>
-        {route && <span className="text-muted-foreground"> · {route}</span>}
-      </p>
-
-      {report.mode === "current" ? (
-        <NowRows report={report} />
-      ) : (
-      <>
-      <ol
-        ref={stripRef}
-        tabIndex={0}
-        aria-label="Өдөр тутмын цаг агаар"
-        className="no-scrollbar -mx-1 mt-3 flex snap-x gap-2 overflow-x-auto px-1 pb-1 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(112px,1fr))] sm:overflow-visible"
-      >
-        {days.map((day, index) => {
-          const name = day.place !== null ? (report.places[day.place]?.name ?? null) : null;
-          return (
-            <DayTile
-              key={day.date}
-              day={day}
-              placeName={name}
-              placeChanged={index === 0 || day.place !== days[index - 1].place}
-            />
-          );
-        })}
-      </ol>
-
-      {anyTypical && (
-        <p className="mt-3 flex gap-2 text-xs text-muted-foreground">
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>
-            <span className="font-semibold text-foreground">“Таамаг”</span> — тухайн өдрийн бодит урьдчилсан мэдээ;{" "}
-            <span className="font-semibold text-foreground">“Ердийн”</span> — тухайн өдрүүдийн олон жилийн дундаж.
-            {report.forecastFrom
-              ? ` Бодит урьдчилсан мэдээ ${shortDate(report.forecastFrom)}-наас эндээ автоматаар гарна.`
-              : anyForecast
-                ? " Урьдчилсан мэдээ ~9 хоногийн цаашхи өдрүүдэд хүрдэггүй."
-                : ""}
-          </span>
-        </p>
-      )}
-      </>
-      )}
-
-      {report.packing && (
-        <p className="mt-3 flex gap-2 rounded-xl bg-secondary/50 p-3 text-sm">
-          <Shirt className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-          <span>
-            {report.mode === "current" && report.usual && (
-              <>
-                Аялах үед ихэвчлэн өдөртөө <span className="font-semibold">{roundTemp(report.usual.hi)}°</span>, шөнөдөө{" "}
-                <span className="font-semibold">{roundTemp(report.usual.lo)}°</span> байдаг.{" "}
-              </>
+      <div className="overflow-hidden rounded-2xl p-5 text-white sm:p-7" style={{ background: sky }}>
+        <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
+          <div className="flex items-center gap-3">
+            <WeatherIcon code={symbol} className="-my-3 -ml-3 h-28 w-28 sm:h-32 sm:w-32" />
+            <div>
+              <p className="flex items-baseline gap-2"><span className="numeral text-[4rem] leading-none">{degrees(hi)}</span><span className="text-[17px] text-white/90">шөнөдөө {degrees(lo)}</span></p>
+              <p className="mt-1.5 text-[15px] font-semibold">{weatherLabel(symbol)}</p>
+            </div>
+          </div>
+          <div className="space-y-1.5 text-[14.5px]">
+            {report.departure && <p className="font-semibold">{shortDate(report.days[0].date)} – {shortDate(report.days[report.days.length - 1].date)}</p>}
+            <p>{wet === 0 ? "Бороо бараг орохгүй" : `${days.length} өдрийн ${wet}-д нь бороо орж магадгүй`}</p>
+            {report.home && Math.abs(warmer) >= 5 && (
+              <p>Өнөөдөр Улаанбаатарт {degrees(report.home.hi)}, тэнд <b className="font-semibold text-gold">{Math.abs(warmer)}° {warmer > 0 ? "дулаан" : "хүйтэн"}</b></p>
             )}
-            <span className="font-semibold">Авч явах: </span>
-            {report.packing}.
-          </span>
+          </div>
+        </div>
+        <div className="mt-6"><DayChart report={report} /></div>
+        <p className="mt-3 text-[13px] leading-relaxed text-white/90">
+          {typical ? "Энэ өдрүүдийн олон жилийн дундаж." : mixed ? "Эхний өдрүүд бодит урьдчилсан мэдээ, цаашдынх нь олон жилийн дундаж." : "Бодит урьдчилсан мэдээ."}
+          {report.forecastFrom && ` Бодит мэдээ ${shortDate(report.forecastFrom)}-нд энд гарна.`}
         </p>
-      )}
+      </div>
 
-      <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-        Урьдчилсан мэдээ:{" "}
-        <a href="https://www.yr.no" target="_blank" rel="noopener noreferrer" className="underline hover:text-primary">
-          MET Norway (yr.no)
-        </a>
-        , CC BY 4.0 · Олон жилийн дундаж:{" "}
-        <a href="https://power.larc.nasa.gov" target="_blank" rel="noopener noreferrer" className="underline hover:text-primary">
-          NASA POWER
-        </a>
+      <div className="mt-5 space-y-4 text-[15px] leading-relaxed text-foreground">
+        {report.packing && (
+          <p className="flex gap-3"><Luggage className="mt-0.5 h-5 w-5 shrink-0 text-gold-text" aria-hidden="true" /><span><b className="font-semibold">Авч явах хувцас: </b>{report.packing}.</span></p>
+        )}
+        {report.mode === "current" && report.now.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <p className="font-semibold">Яг өнөөдөр тэнд:</p>
+            {report.now.map((entry) => (
+              <p key={entry.place} className="flex items-center gap-1.5">
+                <WeatherIcon code={entry.days[0].symbol} className="h-9 w-9" />
+                {report.places[entry.place]?.name} <b className="font-semibold tabular-nums">{degrees(entry.days[0].hi)}</b>
+              </p>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">
+        Мэдээ: <a href="https://www.yr.no" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">MET Norway (yr.no)</a>, CC BY 4.0. Дундаж: <a href="https://power.larc.nasa.gov" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">NASA POWER</a>.
       </p>
     </div>
   );

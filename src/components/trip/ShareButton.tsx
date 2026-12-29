@@ -146,11 +146,11 @@ export default function ShareButton({
         aria-haspopup="menu"
         aria-expanded={open}
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold transition-colors hover:border-primary hover:text-primary",
+          "inline-flex h-12 items-center justify-center gap-2 rounded-full border border-input bg-card px-5 text-[14.5px] font-semibold text-foreground transition-colors hover:border-primary focus-ring",
           className,
         )}
       >
-        {copied ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
+        {copied ? <Check className="h-[18px] w-[18px]" aria-hidden="true" /> : <Share2 className="h-[18px] w-[18px]" aria-hidden="true" />}
         Хуваалцах
       </button>
 

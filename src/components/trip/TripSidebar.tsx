@@ -8,7 +8,7 @@ import { hasVariablePricing } from "@/lib/tripPriceOptions";
 import { cn } from "@/lib/utils";
 import { BRAND } from "@/lib/brand";
 
-import BookingPanel from "./BookingPanel";
+import BookingPanel, { type QuoteRequest } from "./BookingPanel";
 import EnquiryPanel from "./EnquiryPanel";
 
 type Mode = "book" | "ask";
@@ -34,7 +34,7 @@ export default function TripSidebar({
   const hasPrice = BRAND.onlineBooking && hasKnownTripPrice(trip.price);
   const variablePricing = hasVariablePricing(trip);
   const [selectedMode, setSelectedMode] = useState<Mode>("book");
-  const [selection, setSelection] = useState<{ departureId: string; message: string; adults: number; children: number; infants: number } | null>(null);
+  const [selection, setSelection] = useState<QuoteRequest | null>(null);
   const mode = hasPrice ? selectedMode : "ask";
 
   return (
@@ -42,7 +42,7 @@ export default function TripSidebar({
       {hasPrice && (
         <div role="tablist" aria-label="Захиалах арга" className="mb-3 grid grid-cols-2 gap-1 rounded-full border border-border bg-card p-1">
           {([
-            { key: "book", label: variablePricing ? "Үнэ сонгох" : "Онлайн захиалах" },
+            { key: "book", label: variablePricing ? "Огноо, үнэ" : "Онлайн захиалах" },
             { key: "ask", label: "Ажилтанд асуух" },
           ] as const).map((entry) => (
             <button

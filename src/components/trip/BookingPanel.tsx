@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Copy, Loader2, Minus, Plus, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -11,8 +11,8 @@ import { INFANT_FARE_ASK, ageBandsFor, fareFor, formatMnt, hasKnownTripPrice, ha
 import InfantFareAsk from "./InfantFareAsk";
 import { availability, formatFullDate, formatDepartureDate, startingPrice, upcomingDepartures } from "@/lib/departures";
 import { saleBadgeLabel } from "@/lib/tripMarketing";
-import { datePriceOptions, formatAdultOption, formatPassengerOption, formatPriceDelta, hasVariablePricing, priceDimensionOptions, quoteRange } from "@/lib/tripPriceOptions";
-import { roundTemp, shortDate, weatherIcon, weatherLabel, type TripWeatherReport } from "@/lib/weather";
+import { datePriceOptions, formatAdultOption, formatPassengerOption, formatPriceDelta, hasVariablePricing, lowestAdultFare, priceDimensionOptions, quoteRange, singleRoomFare } from "@/lib/tripPriceOptions";
+import { roundTemp, weatherIcon, weatherLabel, type TripWeatherReport } from "@/lib/weather";
 import { emailError, formatPhoneInput, nameError, phoneError } from "@/lib/formValidation";
 import { canonicalPath } from "@/lib/locales";
 import { formatTripTitle } from "@/lib/tripDisplay";
@@ -30,6 +30,9 @@ import { useChannel } from "@/components/site/ContactProvider";
 import { cn } from "@/lib/utils";
 import type { Departure, Trip } from "@/types/trip";
 
+/** What the visitor chose here, carried to the "ask a person" form. */
+export type QuoteRequest = { departureId: string; message: string; adults: number; children: number; infants: number; total: string };
+
 type Step = "select" | "details" | "done";
 
 type BookingResult = {
@@ -46,89 +49,62 @@ function formatRange(departure: Departure) {
   return `${startText} — ${formatDepartureDate(departure.endDate)}`;
 }
 
-function pricedHint(age: string, price: number | null | undefined) {
-  return [age, !hasKnownTripPrice(price) ? "Үнэ лавлах" : formatMnt(price)].filter(Boolean).join(" · ");
-}
-
 function ulaanbaatarTime(value: string): string {
   return new Date(value).toLocaleTimeString("en-GB", { timeZone: "Asia/Ulaanbaatar", hour: "2-digit", minute: "2-digit" });
 }
 
+/** One line under the calendar; the weather section has the rest. */
 function BookingWeatherSummary({ report }: { report: TripWeatherReport }) {
   const days = report.days.filter((day) => day.hi !== null && day.lo !== null);
   if (!days.length) return null;
-  const avgHi = days.reduce((sum, day) => sum + (day.hi ?? 0), 0) / days.length;
-  const avgLo = days.reduce((sum, day) => sum + (day.lo ?? 0), 0) / days.length;
-  const wetDays = days.filter((day) =>
-    day.source === "typical" ? (day.rainChance ?? 0) >= 30 : (day.precipMm ?? 0) >= 1,
-  ).length;
-  const iconDay = days.find((day) => day.symbol) ?? days[0];
-  const typical = days.some((day) => day.source === "typical");
-  const places = [...new Set(days.flatMap((day) => day.place !== null ? [report.places[day.place]?.name] : []).filter(Boolean))]
-    .slice(0, 2)
-    .join(", ");
-
+  const mean = (pick: "hi" | "lo") => roundTemp(days.reduce((sum, day) => sum + (day[pick] ?? 0), 0) / days.length);
+  const icon = days.find((day) => day.symbol)?.symbol;
   return (
-    <div className="mt-4 flex items-start gap-3 rounded-lg bg-secondary/70 p-3.5">
-      {iconDay.symbol && (
+    <a href="#weather" className="mt-2 flex items-center gap-2.5 rounded-lg px-3.5 py-1 text-[13px] text-foreground hover:bg-secondary focus-ring">
+      {icon && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={weatherIcon(iconDay.symbol)} alt={weatherLabel(iconDay.symbol)} className="h-11 w-11 shrink-0" draggable={false} />
+        <img src={weatherIcon(icon)} alt={weatherLabel(icon)} className="h-9 w-9 shrink-0" draggable={false} />
       )}
-      <div className="min-w-0 text-[12.5px] leading-relaxed text-muted-foreground">
-        <p className="font-semibold text-foreground">
-          {typical ? "Аялах үеийн дундаж цаг агаар" : "Аялах үеийн цаг агаар"}
-          <span className="font-normal text-muted-foreground"> · {shortDate(days[0].date)}–{shortDate(days[days.length - 1].date)}{places ? ` · ${places}` : ""}</span>
-        </p>
-        <p className="mt-0.5">
-          Өдөртөө дунджаар <span className="font-semibold text-foreground">{roundTemp(avgHi)}°C</span>, шөнөдөө{" "}
-          <span className="font-semibold text-foreground">{roundTemp(avgLo)}°C</span>.
-          {wetDays > 0 ? ` Бороо орох магадлалтай ${wetDays} өдөр.` : " Бороо бага магадлалтай."}
-          {typical ? " Олон жилийн дундаж; ойртоход бодит мэдээгээр солигдоно." : ""}
-        </p>
-      </div>
-    </div>
+      <span>Энэ өдрүүдэд өдөртөө <b className="font-semibold">{mean("hi")}°</b>, шөнөдөө <b className="font-semibold">{mean("lo")}°</b></span>
+    </a>
   );
 }
 
+/** One traveller kind: who it is, what one costs, and how many go. The price list and the counter are one row. */
 export function Counter({
   label,
   hint,
+  fare,
+  note,
   value,
   onChange,
   min = 0,
   max = 30,
 }: {
   label: string;
+  /** The age band. */
   hint: string;
+  fare: ReactNode;
+  note?: ReactNode;
   value: number;
   onChange: (next: number) => void;
   min?: number;
   max?: number;
 }) {
+  const button = "flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-foreground transition-colors hover:border-primary focus-ring disabled:cursor-not-allowed disabled:opacity-35";
   return (
-    <div className="flex items-center justify-between gap-4 py-3">
+    <div className="flex items-center justify-between gap-3 py-3">
       <div className="min-w-0">
-        <div className="text-[14px] font-semibold text-foreground">{label}</div>
-        {hint && <div className="mt-0.5 text-[12px] text-muted-foreground">{hint}</div>}
+        <div className="text-[13.5px] text-foreground"><span className="font-semibold">{label}</span>{hint && !label.includes(hint) && <span className="text-muted-foreground"> · {hint}</span>}</div>
+        <div className="mt-0.5 text-[16px] font-bold tabular-nums text-foreground">{fare}</div>
+        {note}
       </div>
-      <div className="flex shrink-0 items-center gap-3" role="group" aria-label={label}>
-        <button
-          type="button"
-          onClick={() => onChange(Math.max(min, value - 1))}
-          disabled={value <= min}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-foreground transition-colors hover:border-foreground/40 focus-ring disabled:cursor-not-allowed disabled:opacity-35"
-          aria-label={`${label} хасах`}
-        >
+      <div className="flex shrink-0 items-center gap-2" role="group" aria-label={label}>
+        <button type="button" onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} className={button} aria-label={`${label} хасах`}>
           <Minus className="h-4 w-4" aria-hidden="true" />
         </button>
-        <span className="w-6 text-center text-[15px] font-semibold tabular-nums text-foreground" aria-live="polite">{value}</span>
-        <button
-          type="button"
-          onClick={() => onChange(Math.min(max, value + 1))}
-          disabled={value >= max}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-foreground transition-colors hover:border-foreground/40 focus-ring disabled:cursor-not-allowed disabled:opacity-35"
-          aria-label={`${label} нэмэх`}
-        >
+        <span className="w-6 text-center text-[16px] font-semibold tabular-nums text-foreground" aria-live="polite">{value}</span>
+        <button type="button" onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max} className={button} aria-label={`${label} нэмэх`}>
           <Plus className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
@@ -174,7 +150,7 @@ export default function BookingPanel({
   bankDetails?: string | null;
   selectedDate?: string;
   onDepartureChange: (date: string) => void;
-  onAsk: (selection: { departureId: string; message: string; adults: number; children: number; infants: number }) => void;
+  onAsk: (selection: QuoteRequest) => void;
 }) {
   // The page mounts one panel for phones and one for the desktop column.
   const uid = useId();
@@ -244,10 +220,12 @@ export default function BookingPanel({
     specialTiers.map((item) => ({ count: tierCount(item), price: item.price, priceMax: item.priceMax })));
   const quoteMin = quote?.min ?? null;
   const quoteMax = quote?.max ?? null;
+  const quoteText = quoteMin == null ? "Үнэ лавлах" : quoteMax != null && quoteMax > quoteMin ? `${formatMnt(quoteMin)}–${formatMnt(quoteMax)}` : formatMnt(quoteMin);
   const saleLabel = saleBadgeLabel(trip);
-  const adultHint = option?.adultMax != null && option.adultMax > (option.adult ?? 0)
-    ? [ageBands.adult, `${formatAdultOption(option)} / хүн`].filter(Boolean).join(" · ")
-    : pricedHint(ageBands.adult, adultLow);
+  const adultFare = option?.adultMax != null && option.adultMax > (option.adult ?? 0)
+    ? formatAdultOption(option)
+    : hasKnownTripPrice(adultLow) ? formatMnt(adultLow) : "Үнэ лавлах";
+  const singleRoom = singleRoomFare(option);
   const fromPrice = startingPrice(trip, now);
   // The figure in the header, struck through beside its regular fare when it is a date's sale
   // (lib/dateDeals.ts); with no date chosen, the trip's old "from" price worked out from them.
@@ -397,12 +375,8 @@ export default function BookingPanel({
     <div className="rounded-xl border border-border bg-card p-5 shadow-panel sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold-text">{requiresQuote ? "Үнийн санал" : "Онлайн захиалга"}</p>
-          {option?.packageId && (
-            <div className="mt-2 inline-flex rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground">{option.packageLabel || option.packageId}</div>
-          )}
           {(headerSale || selected?.isFeatured === true) && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
+            <div className="mb-2 flex flex-wrap items-center gap-2 text-[13px]">
               {selected?.isFeatured === true && <FeaturedChip />}
               {headerSale && <WasPrice value={headerSale.original} />}
               {headerSale && <SaleChip percent={headerSale.percent} />}
@@ -411,12 +385,12 @@ export default function BookingPanel({
           {/* Without a chosen date this is the cheapest bookable fare, said so
               out loud: quoting the base fare showed 4,590,000₮ on a trip whose
               every open date cost 4,790,000₮. */}
-          <div className={cn("mt-2 text-[1.7rem] font-bold leading-none tabular-nums", headerSale ? "text-destructive" : "text-foreground")}>
+          <div className={cn("text-[1.9rem] font-bold leading-none tabular-nums", headerSale ? "text-destructive" : "text-foreground")}>
             {requiresQuote && option ? formatAdultOption(option) : formatMnt(selected ? prices.adult : fromPrice)}
           </div>
-          <div className="mt-1.5 text-[12.5px] text-muted-foreground">
-            {requiresQuote
-              ? "нэг том хүний үнэ"
+          <div className="mt-1.5 text-[13.5px] text-foreground">
+            {requiresQuote && !selected
+              ? "нэг том хүн"
               : selected
                 ? `нэг том хүн · ${formatDepartureDate(selected.startDate)}-ний үнэ`
                 : multiplePrices ? "нэг том хүн · хамгийн хямд огноо" : "нэг том хүн"}
@@ -427,38 +401,11 @@ export default function BookingPanel({
         )}
       </div>
 
-      {!requiresQuote && (
-        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-border pt-3 text-[12.5px]">
-          <dt className="text-muted-foreground">Хүүхэд{ageBands.child ? ` (${ageBands.child})` : ""}</dt>
-          <dd className="text-right font-semibold text-foreground">{childFareLabel}</dd>
-          <dt className="text-muted-foreground">Нярай{ageBands.infant ? ` (${ageBands.infant})` : ""}</dt>
-          <dd className="text-right font-semibold text-foreground"><InfantFareAsk sourceMetadata={trip.sourceMetadata} price={prices.infant} tripId={trip.id} from="booking-panel" /></dd>
-          {option?.singleSupplement != null && (
-            <>
-              <dt className="text-muted-foreground">Ганц хүний өрөө</dt>
-              <dd className="text-right font-semibold text-foreground">+{formatMnt(option.singleSupplement)}</dd>
-            </>
-          )}
-        </dl>
-      )}
-      {/* A quoted trip still states the chosen hotel's own supplement and the row's note. */}
-      {requiresQuote && option?.singleSupplement != null && option.singleSupplement > 0 && (
-        <p className="mt-3 flex justify-between gap-3 border-t border-border pt-3 text-[12.5px] text-muted-foreground">
-          <span>Ганц хүний өрөө{option.hotel ? ` · ${formatHotelName(option.hotel)}` : ""}</span>
-          <span className="shrink-0 font-semibold text-foreground">+{formatMnt(option.singleSupplement)}</span>
-        </p>
-      )}
-      {(option?.rowLabel || option?.note) && (
-        <p className="mt-2 whitespace-pre-line text-[12.5px] leading-relaxed text-muted-foreground">
-          {[option.rowLabel, option.note].filter(Boolean).join("\n")}
-        </p>
-      )}
-
-      {step !== "done" && <StepIndicator step={step} />}
+      {step !== "done" && !requiresQuote && <StepIndicator step={step} />}
 
       {step === "select" && (
         <div className="mt-5">
-          <DepartureDatePicker key={selectedDepartureId ?? "no-departure"} departures={openDepartures} selectedId={selectedDepartureId} basePrice={trip.price}
+          <DepartureDatePicker key={selectedDepartureId ?? "no-departure"} departures={openDepartures} selectedId={selectedDepartureId} fareOf={(departure) => lowestAdultFare(trip, departure)}
             onSelect={(departure) => {
               setDepartureId(departure.id);
               onDepartureChange(departureDateKey(departure.startDate));
@@ -470,7 +417,7 @@ export default function BookingPanel({
           {bookingWeather && <BookingWeatherSummary report={bookingWeather} />}
 
           {packageChoices.length > 1 && <div className="mt-5 border-t border-border pt-4">
-            <h3 className="text-[13px] font-semibold text-foreground">Багц</h3>
+            <h3 className="text-[14px] font-semibold text-foreground">Багцаа сонгоно уу</h3>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {packageChoices.map((item) => <button key={item.id} type="button" aria-pressed={option?.packageId === item.id}
                 onClick={() => { setSelectedOptionKey(item.optionKey); setTierCounts({}); }}
@@ -483,7 +430,7 @@ export default function BookingPanel({
           </div>}
 
           {hotelChoices.length > 1 && <div className="mt-5 border-t border-border pt-4">
-            <h3 className="text-[13px] font-semibold text-foreground">Буудал</h3>
+            <h3 className="text-[14px] font-semibold text-foreground">Буудлаа сонгоно уу</h3>
             <div className="mt-2 space-y-1.5">
               {hotelChoices.map((item) => <button key={item.id} type="button" aria-pressed={option?.hotel === item.id}
                 onClick={() => { setSelectedOptionKey(item.optionKey); setTierCounts({}); }}
@@ -500,11 +447,17 @@ export default function BookingPanel({
             </div>
           </div>}
 
-          <div className="mt-5 divide-y divide-border border-t border-border">
-            <Counter label="Том хүн" hint={adultHint} value={adults} onChange={setAdults} min={1} />
+          {(option?.rowLabel || option?.note || (option?.packageId && option.packageNote)) && (
+            <p className="mt-3 whitespace-pre-line text-[13px] leading-relaxed text-foreground">
+              {[option.rowLabel, option.note, option.packageId ? option.packageNote : ""].filter(Boolean).join("\n")}
+            </p>
+          )}
+
+          <div className="mt-4 divide-y divide-border border-y border-border">
+            <Counter label="Том хүн" hint={ageBands.adult} fare={adultFare} value={adults} onChange={setAdults} min={1} />
             {requiresQuote && specialTiers.length > 0 ? <>
               {specialTiers.map((item) =>
-                <Counter key={tierKey(item)} label={item.label} hint={[item.ageRange, formatPassengerOption(item)].filter(Boolean).join(" · ")}
+                <Counter key={tierKey(item)} label={item.label} hint={item.ageRange} fare={formatPassengerOption(item)}
                   value={tierCount(item)} onChange={(value) => setTierCounts((current) => ({ ...current, [tierKey(item)]: value }))} />)}
               {/* No infant tier on this option and no infant fare: say so with a way to ask (InfantFareAsk.tsx). */}
               {!specialTiers.some((item) => /нярай|infant/i.test(item.label)) && infantFareUnknown(trip.sourceMetadata, option?.infant ?? prices.infant) && (
@@ -517,54 +470,44 @@ export default function BookingPanel({
                 </div>
               )}
             </> : <>
-              <Counter label="Хүүхэд" hint={[ageBands.child, childFareLabel].filter(Boolean).join(" · ")} value={children} onChange={setChildren} />
-              <Counter label="Нярай" hint={[ageBands.infant, infantFareLabel].filter(Boolean).join(" · ")} value={infants} onChange={setInfants} />
+              <Counter label="Хүүхэд" hint={ageBands.child} fare={childFareLabel} value={children} onChange={setChildren} />
+              <Counter label="Нярай" hint={ageBands.infant} fare={infantFareUnknown(trip.sourceMetadata, prices.infant) ? <InfantFareAsk sourceMetadata={trip.sourceMetadata} price={null} tripId={trip.id} from="booking-panel" /> : infantFareLabel} value={infants} onChange={setInfants} />
             </>}
-          </div>
-
-          <div className="mt-2 rounded-lg bg-secondary/70 p-4">
-            {requiresQuote ? (
-              <>
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-[13px] text-muted-foreground">Тооцоолсон үнэ</span>
-                  <span className="text-[17px] font-bold tabular-nums text-foreground">
-                    {quoteMin == null ? "Үнэ лавлах" : quoteMax != null && quoteMax > quoteMin ? `${formatMnt(quoteMin)}–${formatMnt(quoteMax)}` : formatMnt(quoteMin)}
-                  </span>
-                </div>
-                <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
-                  Энэ аяллын үнэ {quoteOnly ? "буудал, багц, огнооноос" : "насны ангиллаас"} хамаарна. Эцсийн үнэ, өрөөний сонголтыг ажилтан баталгаажуулна.
-                </p>
-              </>
-            ) : selected ? (
-              <>
-                <ul className="space-y-1.5 text-[13px]">
-                  {breakdown.map((line) => (
-                    <li key={line.label} className="flex items-baseline justify-between gap-3">
-                      <span className="text-muted-foreground">
-                        {line.label} {line.count} × {line.fare === 0 ? "Үнэгүй" : formatMnt(line.fare)}
-                      </span>
-                      <span className="tabular-nums text-foreground">{line.fare === 0 ? "0₮" : formatMnt(line.count * line.fare)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-border pt-3">
-                  <span className="text-[13px] font-semibold text-foreground">Нийт дүн</span>
-                  <span className="text-[1.25rem] font-bold tabular-nums text-foreground">{formatMnt(total)}</span>
-                </div>
-              </>
-            ) : (
-              <p className="text-[13px] text-muted-foreground">Огноогоо сонгоход тухайн өдрийн үнээр нийт дүн бодогдоно.</p>
+            {singleRoom && (
+              <div className="flex items-baseline justify-between gap-3 py-3 text-[13.5px] text-foreground">
+                <span>Өрөөнд ганцаараа{singleRoom.whole ? "" : " бол нэмэх"}</span>
+                <span className="shrink-0 text-[15px] font-bold tabular-nums">{singleRoom.text}</span>
+              </div>
             )}
           </div>
 
+          {!requiresQuote && selected && children + infants > 0 && (
+            <ul className="mt-3 space-y-1.5 text-[13px]">
+              {breakdown.map((line) => (
+                <li key={line.label} className="flex items-baseline justify-between gap-3">
+                  <span className="text-muted-foreground">{line.label} {line.count} × {line.fare === 0 ? "Үнэгүй" : formatMnt(line.fare)}</span>
+                  <span className="tabular-nums text-foreground">{line.fare === 0 ? "0₮" : formatMnt(line.count * line.fare)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {/* Always in view beside the page: the panel is taller than most screens (StickyHandoffSidebar scrolls it). */}
+          <div className="-mx-5 mt-2 bg-card px-5 pt-3 sm:-mx-6 sm:px-6 lg:sticky lg:-bottom-1 lg:border-t lg:border-border lg:pb-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-[14px] font-semibold text-foreground">Нийт</span>
+            <span className="text-[1.35rem] font-bold tabular-nums text-foreground">
+              {!requiresQuote ? selected ? formatMnt(total) : "—"
+                : quoteText}
+            </span>
+          </div>
           <button
             type="button"
-            className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gold text-[15px] font-semibold text-navy-night transition-colors hover:bg-[hsl(41_88%_55%)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gold text-[15px] font-semibold text-navy-night transition-colors hover:bg-[hsl(41_88%_55%)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             disabled={!selected}
             onClick={() => {
               if (requiresQuote && selected) {
-                const counts = specialTiers.map((item) => `${item.label}: ${tierCounts[tierKey(item)] || 0}`).join(", ");
-                onAsk({ departureId: selected.id, adults,
+                const counts = specialTiers.filter((item) => tierCount(item) > 0).map((item) => `${item.label}: ${tierCount(item)}`).join(", ");
+                onAsk({ departureId: selected.id, adults, total: quoteText,
                   children: specialTiers.length > 0 ? specialTiers.filter((item) => !/нярай|infant/i.test(item.label)).reduce((sum, item) => sum + (tierCounts[tierKey(item)] || 0), 0) : children,
                   infants: specialTiers.length > 0 ? specialTiers.filter((item) => /нярай|infant/i.test(item.label)).reduce((sum, item) => sum + (tierCounts[tierKey(item)] || 0), 0) : infants,
                   message: [
@@ -581,7 +524,10 @@ export default function BookingPanel({
           >
             {selected ? requiresQuote ? "Үнийн санал авах" : "Үргэлжлүүлэх" : "Огноогоо сонгоно уу"}
           </button>
-          <p className="mt-2.5 text-center text-[12px] text-muted-foreground">Энэ алхамд мөнгө төлөхгүй.</p>
+          </div>
+          <p className="mt-2.5 text-center text-[12.5px] text-muted-foreground lg:mt-0">
+            {requiresQuote ? "Одоо мөнгө төлөхгүй. Эцсийн үнийг ажилтан баталгаажуулна." : "Энэ алхамд мөнгө төлөхгүй."}
+          </p>
         </div>
       )}
 

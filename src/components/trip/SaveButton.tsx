@@ -34,14 +34,14 @@ export default function SaveButton({
         aria-pressed={saved}
         aria-label={saved ? "Хадгалснаас хасах" : "Аяллыг хадгалах"}
         className={cn(
-          "inline-flex h-10 items-center gap-2 rounded-full border px-4 text-[13px] font-semibold transition-colors focus-ring",
+          "inline-flex h-12 items-center justify-center gap-2 rounded-full border px-5 text-[14.5px] font-semibold transition-colors focus-ring",
           saved
             ? "border-destructive/40 bg-destructive/5 text-destructive"
-            : "border-border bg-card text-foreground hover:border-foreground/35",
+            : "border-input bg-card text-foreground hover:border-primary",
           className,
         )}
       >
-        <Heart className={cn("h-4 w-4", saved && "fill-current")} aria-hidden="true" />
+        <Heart className={cn("h-[18px] w-[18px]", saved && "fill-current")} aria-hidden="true" />
         {saved ? "Хадгалсан" : "Хадгалах"}
       </button>
     );

@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-export type PageSection = { id: string; label: string };
+/** `phoneOnly`: on a wide screen the section stands beside the page all the time (the booking panel). */
+export type PageSection = { id: string; label: string; phoneOnly?: boolean };
 
 /** Header (76px) plus this bar (48px) plus a little air. */
 const READING_LINE = 160;
@@ -24,7 +25,7 @@ export default function SectionNav({ sections }: { sections: PageSection[] }) {
       let current = sections[0]?.id;
       for (const section of sections) {
         const element = document.getElementById(section.id);
-        if (element && element.getBoundingClientRect().top <= READING_LINE) current = section.id;
+        if (element && element.getClientRects().length > 0 && element.getBoundingClientRect().top <= READING_LINE) current = section.id;
       }
       setActive(current);
     };
@@ -48,7 +49,7 @@ export default function SectionNav({ sections }: { sections: PageSection[] }) {
       <div className="site-container">
         <ul className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto">
           {sections.map((section) => (
-            <li key={section.id} className="shrink-0">
+            <li key={section.id} className={cn("shrink-0", section.phoneOnly && "lg:hidden")}>
               <a
                 href={`#${section.id}`}
                 aria-current={active === section.id ? "location" : undefined}

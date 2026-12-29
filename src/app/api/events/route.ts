@@ -8,6 +8,7 @@ import { handler, httpError, rateLimit, readJson, safeText } from "@/server/http
  * would let a single bad client fill this table with anything. */
 const EVENT_NAMES = new Set([
   "share_click",
+  "brochure_download",
   "save_toggle",
   "phone_click",
   "messenger_click",

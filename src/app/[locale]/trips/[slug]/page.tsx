@@ -6,6 +6,10 @@ import InformationOnlyTrip from "@/components/trip/InformationOnlyTrip";
 import { prisma } from "@/server/prisma";
 import { getTripRow } from "@/server/tripRow";
 import { getSiteSettings } from "@/server/siteSettings";
+import { getHotelCatalogue } from "@/server/hotels";
+import { catalogueFor } from "@/lib/hotelCatalogue";
+import { pricedHotelLabels } from "@/lib/tripPriceOptions";
+import { declaredHotelProfiles } from "@/lib/hotelLinks";
 import { renderTime } from "@/server/clock";
 import { formatTripStartingPrice, hasKnownTripPrice } from "@/lib/pricing";
 import { mediaUrl } from "@/lib/mediaHost";
@@ -137,7 +141,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function TripDetailPage({ params }: Props) {
   const { slug } = await params;
-  const [row, settings] = await Promise.all([findPublishedTrip(slug), getSiteSettings()]);
+  const [row, settings, hotels] = await Promise.all([findPublishedTrip(slug), getSiteSettings(), getHotelCatalogue()]);
   const siteSettings = { tripNotice: settings?.tripNotice ?? null, bankDetails: settings?.bankDetails ?? null };
 
   // A shared link to a trip that's since been unpublished or deleted should
@@ -209,6 +213,7 @@ export default async function TripDetailPage({ params }: Props) {
         slug={slug}
         initialTrip={trip}
         initialSiteSettings={siteSettings}
+        hotelCatalogue={catalogueFor([trip.hotel, ...pricedHotelLabels(trip), ...declaredHotelProfiles(trip.sourceMetadata, trip.hotelMedia).map((hotel) => hotel.name)], hotels)}
       />
     </>
   );

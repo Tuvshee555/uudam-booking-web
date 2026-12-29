@@ -3,15 +3,14 @@ import { Check, ChevronDown, FileDown, X } from "lucide-react";
 import PackingList from "@/components/trip/PackingList";
 import { BackpackArt, PassportArt, SuitcaseArt } from "@/components/trip/TravelArt";
 import { BAGS, CHINA_LIMITS, DO, DO_NOT, PASSPORT, POWER_BANK, POWER_BANK_CHINA, tripTraits } from "@/lib/travelEssentials";
-import { TRAVEL_GUIDE } from "@/lib/travelGuide";
 import { instructionSections, isShortGuide, tripInstructions } from "@/lib/tripInstructions";
 
 function Fold({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <details className="group">
+    <details className="group/part">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-3.5 text-[15px] font-semibold focus-ring [&::-webkit-details-marker]:hidden">
         {title}
-        <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+        <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open/part:rotate-180" aria-hidden="true" />
       </summary>
       <div className="max-w-[70ch] space-y-4 pb-5">{children}</div>
     </details>
@@ -39,7 +38,7 @@ const Heading = ({ children }: { children: React.ReactNode }) => <h3 className="
 
 /**
  * «Аяллын заавар» on a trip page: first what a traveller has to do, drawn and short (lib/travelEssentials.ts), then
- * the trip's own text (chatbot admin → Нөхцөл) and the general guide in full, one fold a subject.
+ * the trip's own text (chatbot admin → Нөхцөл) in one closed fold, a subject a line. The PDF holds the general guide too.
  */
 export default function TripInstructions({ trip }: { trip: Parameters<typeof tripTraits>[0] & { slug: string; sourceMetadata: Record<string, unknown> | null } }) {
   const { flies, china } = tripTraits(trip);
@@ -116,21 +115,18 @@ export default function TripInstructions({ trip }: { trip: Parameters<typeof tri
       </div>
 
       <div>
-        <Heading>Дэлгэрэнгүй журам</Heading>
-        <p className="mt-1.5">Хариуцлага, буцаалтын нөхцөл энд бий. Захиалахаасаа өмнө нэг уншаарай.</p>
-        <div className="mt-3 divide-y divide-border border-y border-border">
-          {!short && ownFolds}
-          {TRAVEL_GUIDE.map((section) => (
-            <Fold key={section.title} title={section.title}>
-              {section.groups.map((group, index) => (
-                <div key={group.title ?? index}>
-                  {group.title && <p className="mb-1.5 font-medium">{group.title}</p>}
-                  <ul className="list-disc space-y-1.5 pl-5 text-[14.5px]">{group.lines.map((line) => <li key={line}>{line}</li>)}</ul>
-                </div>
-              ))}
-            </Fold>
-          ))}
-        </div>
+        {!short && own.length > 0 && (
+          <details className="group rounded-xl border border-border bg-card">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-xl p-5 focus-ring [&::-webkit-details-marker]:hidden">
+              <span>
+                <span className="block text-[17px] font-semibold">Аяллын бүрэн журам</span>
+                <span className="mt-1 block text-[14px]">Хариуцлага, буцаалт, хил гаалийн дүрэм. Захиалахын өмнө нэг уншаарай.</span>
+              </span>
+              <ChevronDown className="h-5 w-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="divide-y divide-border border-t border-border px-5">{ownFolds}</div>
+          </details>
+        )}
         {/* A real file, not the print dialog: Messenger's own browser cannot print, and people forward it. */}
         <a href={`/api/trips/${encodeURIComponent(trip.slug)}/guide`} download className="mt-6 inline-flex h-11 items-center gap-2 rounded-full border border-border bg-card px-5 text-[14px] font-semibold text-foreground hover:border-foreground/35 focus-ring print:hidden">
           <FileDown className="h-4 w-4" aria-hidden="true" />

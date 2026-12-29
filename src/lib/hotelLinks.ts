@@ -132,7 +132,8 @@ export function splitHotelNames(value: string): string[] {
     .map((part) => part.trim())
     .filter(Boolean);
   const named = parts.filter((part) => hotelTokens(part).length > 0);
-  return named.length ? named : parts;
+  // "4* or a similar hotel" names none: it stays the sentence staff wrote.
+  return named.length ? named : parts.length ? [value.trim()] : [];
 }
 
 // Words every hotel name may carry, and the words of "or a similar hotel";

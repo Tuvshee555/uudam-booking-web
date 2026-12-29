@@ -17,6 +17,7 @@ import { getTripRow, getTripSlugs } from "@/server/tripRow";
 
 /** The agency's own calendar — departures are dated in Ulaanbaatar time. */
 const HOME_TIMEZONE = "Asia/Ulaanbaatar";
+const HOME = { lat: 47.92, lon: 106.92 };
 /** MET Norway's model runs ~9 days ahead; beyond that there is no forecast, only normals. */
 const FORECAST_DAYS = 9;
 const DAY_MS = 86_400_000;
@@ -174,6 +175,7 @@ export async function buildTripWeatherReport(
     if (place !== null && addDays(start, i) <= lastForecastDate) needForecast.add(place);
   });
   const forecasts = new Map<number, Forecast | null>();
+  const homeForecast = fetchForecast(HOME.lat, HOME.lon, HOME_TIMEZONE).catch(() => null);
   await Promise.all(
     [...needForecast].map(async (index) => {
       const place = stored.places[index];
@@ -243,6 +245,8 @@ export async function buildTripWeatherReport(
   const forecastFrom = departure && departure > lastForecastDate ? addDays(departure, -FORECAST_DAYS) : null;
   const places = stored.places.map((p) => ({ name: p.name, country: p.country, lat: p.lat, lon: p.lon, timezone: p.timezone }));
 
+  const homeToday = (await homeForecast)?.daily.find((day) => day.date === today);
+
   const report: Omit<TripWeatherReport, "text"> = {
     tripId: trip.id,
     tripSlug: trip.slug,
@@ -254,6 +258,7 @@ export async function buildTripWeatherReport(
     mode,
     now,
     usual,
+    home: homeToday ? { hi: homeToday.hi, lo: homeToday.lo } : null,
     forecastFrom,
     packing,
     attribution: WEATHER_ATTRIBUTION,

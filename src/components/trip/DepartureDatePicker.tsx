@@ -1,79 +1,91 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight } from "lucide-react";
 
-import { availability, formatDepartureDate } from "@/lib/departures";
+import { availability } from "@/lib/departures";
 import { departureDateKey } from "@/lib/departureDate";
-import { dayTitle, monthTitle, WEEKDAYS_MN } from "@/lib/calendar";
+import { dayTitle, WEEKDAYS_MN } from "@/lib/calendar";
 import type { Departure } from "@/types/trip";
 import { formatMnt } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 import { FeaturedChip, SaleChip, WasPrice, dateSale } from "./DateDeal";
 
 function monthKey(value: string) { return departureDateKey(value).slice(0, 7); }
-function shortPrice(value: number) {
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value / 1_000_000);
+function millions(value: number) {
+  return new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value / 1_000_000);
 }
 
 /**
- * The trip's own departure calendar: only months with a date, each date with
- * its price in millions, full dates struck through and unselectable.
+ * The trip's own departure calendar, and the one place its dates and prices are shown: a tab for
+ * every month with a date, each date with its fare, the cheapest ones in green, full ones named.
  */
 export default function DepartureDatePicker({
   departures,
   selectedId,
   onSelect,
-  basePrice,
+  fareOf,
 }: {
   departures: Departure[];
   selectedId: string | null;
   onSelect: (departure: Departure) => void;
-  basePrice: number;
+  /** The lowest adult fare of a date, null when it is not published. */
+  fareOf: (departure: Departure) => number | null;
 }) {
   const months = [...new Set(departures.map((departure) => monthKey(departure.startDate)))].sort();
   const selected = departures.find((departure) => departure.id === selectedId);
   const [shownMonth, setShownMonth] = useState(() => selected ? monthKey(selected.startDate) : months[0] || "");
   const current = months.includes(shownMonth) ? shownMonth : months[0];
+  const tabs = useRef<HTMLDivElement>(null);
+
+  // A date picked elsewhere can be months ahead: bring its tab into the strip, never scrolling the page.
+  useEffect(() => {
+    const strip = tabs.current;
+    const tab = strip?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (strip && tab) strip.scrollLeft = tab.offsetLeft - strip.offsetLeft - (strip.clientWidth - tab.clientWidth) / 2;
+  }, [current]);
+
   if (!current) {
     return (
-      <p className="rounded-lg bg-secondary/70 p-4 text-[13px] leading-relaxed text-muted-foreground">
-        Энэ аялалд одоогоор товлосон огноо алга. Хүссэн огноогоо ажилтанд хэлээрэй — боломжтой огноог тодруулж өгнө.
+      <p className="rounded-lg bg-secondary/70 p-4 text-[13.5px] leading-relaxed text-foreground">
+        Энэ аялалд одоогоор товлосон огноо алга. Хүссэн огноогоо ажилтанд хэлээрэй, боломжтой огноог тодруулж өгнө.
       </p>
     );
   }
-  const position = months.indexOf(current);
   const [year, month] = current.split("-").map(Number);
   const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const leading = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
-  // "Few seats" is shown on the one date it is true for: a dot on that day, a
-  // legend, and a note once that date is picked. Nothing about it is said for
-  // the trip as a whole.
-  const selectedSeats = selected ? availability(selected) : null;
-  const hasTight = departures.some((departure) => availability(departure).tone === "tight");
-  // A date's own sale and «Онцлох» (lib/dateDeals.ts), only on dates that can still be picked.
   const open = departures.filter((departure) => availability(departure).selectable);
+  const fares = open.map(fareOf).filter((value): value is number => value !== null);
+  const cheapest = fares.length ? Math.min(...fares) : null;
+  // Worth pointing out only when some date costs more.
+  const marksCheapest = cheapest !== null && fares.some((value) => value > cheapest);
+  const hasTight = open.some((departure) => availability(departure).tone === "tight");
   const hasSale = open.some((departure) => dateSale(departure));
   const hasFeatured = open.some((departure) => departure.isFeatured === true);
-  const selectedSale = selected && selectedSeats?.selectable ? dateSale(selected) : null;
+  const seats = selected ? availability(selected) : null;
+  const sale = selected && seats?.selectable ? dateSale(selected) : null;
   const byDay = new Map(departures.filter((departure) => monthKey(departure.startDate) === current)
     .map((departure) => [Number(departureDateKey(departure.startDate).slice(8, 10)), departure]));
 
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <h3 className="text-[13px] font-semibold text-foreground">Явах огноо</h3>
-        <div className="flex items-center gap-1">
-          <button type="button" aria-label="Өмнөх сар" disabled={position === 0}
-            onClick={() => setShownMonth(months[position - 1])}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-foreground hover:bg-secondary focus-ring disabled:opacity-30"><ChevronLeft className="h-4 w-4" aria-hidden="true" /></button>
-          <span className="min-w-[8.5rem] text-center text-[13px] font-semibold tabular-nums text-foreground" aria-live="polite">{monthTitle(current)}</span>
-          <button type="button" aria-label="Дараагийн сар" disabled={position === months.length - 1}
-            onClick={() => setShownMonth(months[position + 1])}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-foreground hover:bg-secondary focus-ring disabled:opacity-30"><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
-        </div>
+      <div ref={tabs} role="group" aria-label="Сар сонгох" className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 py-1">
+        {months.map((key, index) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={key === current}
+            onClick={() => setShownMonth(key)}
+            className={cn("h-10 shrink-0 rounded-full px-4 text-[14px] font-semibold tabular-nums transition-colors focus-ring",
+              key === current ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground hover:bg-border")}
+          >
+            {Number(key.slice(5))}-р сар
+            {index > 0 && key.slice(0, 4) !== months[index - 1].slice(0, 4) && <span className="ml-1 font-normal opacity-80">{key.slice(0, 4)}</span>}
+          </button>
+        ))}
       </div>
-      <div className="mt-2 grid grid-cols-7 text-center text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground" aria-hidden="true">
+      <div className="mt-2 grid grid-cols-7 text-center text-[12px] font-semibold text-muted-foreground" aria-hidden="true">
         {WEEKDAYS_MN.map((day) => <span key={day} className="py-1">{day}</span>)}
       </div>
       <div className="grid grid-cols-7 gap-1">
@@ -81,74 +93,64 @@ export default function DepartureDatePicker({
         {Array.from({ length: days }, (_, i) => {
           const day = i + 1;
           const departure = byDay.get(day);
-          const seats = departure ? availability(departure) : null;
-          const price = departure?.price ?? basePrice;
-          const active = departure?.id === selectedId;
-          const full = departure && !seats?.selectable;
-          const sale = departure && !full ? dateSale(departure) : null;
-          const featured = Boolean(departure && !full && departure.isFeatured === true);
-          return departure ? (
-            <button key={day} type="button" disabled={!seats?.selectable} onClick={() => onSelect(departure)}
-              aria-pressed={active}
-              className={cn("relative flex h-11 flex-col items-center justify-center rounded-lg border text-[12px] leading-tight transition-colors focus-ring",
-                active ? "border-primary bg-primary font-semibold text-primary-foreground" : "border-border bg-card text-foreground hover:border-foreground/40",
-                featured && !active && "border-gold ring-1 ring-inset ring-gold/60",
-                full && "cursor-not-allowed border-transparent bg-secondary/60 text-muted-foreground line-through hover:border-transparent")}
+          if (!departure) return <span key={day} className="flex h-10 items-center justify-center text-[13px] tabular-nums text-muted-foreground/55">{day}</span>;
+          const state = availability(departure);
+          const fare = fareOf(departure);
+          const active = departure.id === selectedId;
+          const full = !state.selectable;
+          const daySale = full ? null : dateSale(departure);
+          const featured = !full && departure.isFeatured === true;
+          const low = marksCheapest && !full && fare === cheapest;
+          return (
+            <button key={day} type="button" disabled={full} onClick={() => onSelect(departure)} aria-pressed={active}
+              className={cn("relative flex h-[52px] flex-col items-center justify-center rounded-lg border leading-none transition-colors focus-ring",
+                active ? "border-primary bg-primary text-primary-foreground"
+                  : full ? "cursor-not-allowed border-transparent bg-secondary text-muted-foreground"
+                    : "border-border bg-card text-foreground hover:border-primary",
+                featured && !active && "border-gold ring-1 ring-inset ring-gold")}
             >
-              {seats?.tone === "tight" && (
-                <span aria-hidden="true" className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-warning" />
+              {state.tone === "tight" && <span aria-hidden="true" className={cn("absolute right-1 top-1 h-1.5 w-1.5 rounded-full", active ? "bg-gold" : "bg-warning")} />}
+              {daySale && daySale.percent > 0 && (
+                <span aria-hidden="true" className={cn("absolute left-0.5 top-0.5 text-[9px] font-bold tabular-nums", active ? "text-primary-foreground" : "text-destructive")}>−{daySale.percent}%</span>
               )}
-              {sale && sale.percent > 0 && (
-                <span aria-hidden="true" className={cn("absolute left-0.5 top-0.5 text-[8px] font-bold leading-none tabular-nums", active ? "text-primary-foreground" : "text-destructive")}>
-                  −{sale.percent}%
-                </span>
-              )}
-              <span className="font-semibold">{day}</span>
-              <span className={cn("text-[9.5px] tabular-nums", active ? "text-primary-foreground/85" : sale ? "font-semibold text-destructive" : "text-muted-foreground")}>
-                {full ? "Дүүрсэн" : price > 0 ? shortPrice(price) : "—"}
+              <span className={cn("text-[15px] font-bold tabular-nums", full && "font-semibold line-through")}>{day}</span>
+              <span className={cn("mt-1 text-[11px] tabular-nums", full ? "text-[9.5px]" : "font-semibold",
+                active ? "" : daySale ? "text-destructive" : low ? "text-success" : full ? "" : "text-muted-foreground")}>
+                {full ? "Дүүрсэн" : fare ? millions(fare) : "Лавлах"}
               </span>
-              {/* The spoken name keeps the visible day and adds what the cell abbreviates. */}
               <span className="sr-only">
-                {`, ${dayTitle(`${current}-${String(day).padStart(2, "0")}`)}, ${seats?.label}${price > 0 ? `, нэг том хүн ${price.toLocaleString("en-US")}₮` : ""}${sale ? `, хямдрал, хуучин үнэ ${sale.original.toLocaleString("en-US")}₮` : ""}${featured ? ", онцлох огноо" : ""}`}
+                {`, ${dayTitle(departureDateKey(departure.startDate))}, ${state.label}${fare ? `, нэг том хүн ${formatMnt(fare)}` : ""}${low ? ", хамгийн хямд" : ""}${daySale ? `, хямдрал, хуучин үнэ ${formatMnt(daySale.original)}` : ""}${featured ? ", онцлох огноо" : ""}`}
               </span>
             </button>
-          ) : <span key={day} className="flex h-11 items-center justify-center text-[12px] text-muted-foreground/45">{day}</span>;
+          );
         })}
       </div>
-      <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted-foreground">
-        <span>Үнэ: сая ₮, нэг том хүн</span>
-        {hasTight && (
-          <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warning" /> Цөөн суудалтай</span>
-        )}
-        {hasSale && (
-          <span className="flex items-center gap-1.5"><span aria-hidden="true" className="text-[10px] font-bold text-destructive">−%</span> Хямдралтай</span>
-        )}
-        {hasFeatured && (
-          <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-[3px] border border-gold ring-1 ring-inset ring-gold/60" /> Онцлох огноо</span>
-        )}
+      <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted-foreground">
+        <span>Нэг том хүний үнэ, сая ₮</span>
+        {marksCheapest && [...byDay.values()].some((departure) => availability(departure).selectable && fareOf(departure) === cheapest) && <span className="font-semibold text-success">Хамгийн хямд</span>}
+        {hasTight && <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warning" /> Цөөн суудал</span>}
+        {hasSale && <span className="flex items-center gap-1.5"><span aria-hidden="true" className="text-[11px] font-bold text-destructive">−%</span> Хямдрал</span>}
+        {hasFeatured && <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-[3px] border border-gold ring-1 ring-inset ring-gold" /> Онцлох</span>}
       </p>
-      {selected && selectedSeats?.selectable && (selectedSale || selected.isFeatured === true) && (
-        <p role="status" className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-destructive/5 px-3 py-2 text-[12.5px] text-foreground">
-          <span className="font-semibold">{formatDepartureDate(selected.startDate)}</span>
-          {selected.isFeatured === true && <FeaturedChip />}
-          {selectedSale && (
-            <>
-              <WasPrice value={selectedSale.original} />
-              <span className="font-bold tabular-nums text-destructive">{formatMnt(selected.price)}</span>
-              <SaleChip percent={selectedSale.percent} />
-            </>
+      {selected && seats?.selectable && (
+        <div role="status" className="mt-3 rounded-lg bg-secondary px-3.5 py-3">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[14.5px] font-semibold text-foreground">
+            {dayTitle(departureDateKey(selected.startDate))}
+            {selected.endDate && (
+              <>
+                <ArrowRight className="h-4 w-4 text-gold-text" aria-label="буцах" />
+                {dayTitle(departureDateKey(selected.endDate))}
+              </>
+            )}
+          </p>
+          <p className={cn("mt-1 text-[13px] font-semibold", seats.tone === "tight" ? "text-warning" : "text-success")}>{seats.label}</p>
+          {(sale || selected.isFeatured === true) && (
+            <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]">
+              {selected.isFeatured === true && <FeaturedChip />}
+              {sale && <><WasPrice value={sale.original} /><SaleChip percent={sale.percent} /></>}
+            </p>
           )}
-        </p>
-      )}
-      {selected && selectedSeats?.tone === "open" && selected.seatsLeft !== null && selected.seatsLeft > 0 && (
-        <p role="status" className="mt-2 rounded-lg bg-success/10 px-3 py-2 text-[12.5px] font-semibold text-success">
-          {formatDepartureDate(selected.startDate)} — {selectedSeats.label}.
-        </p>
-      )}
-      {selected && selectedSeats?.tone === "tight" && (
-        <p role="status" className="mt-2 rounded-lg bg-warning/10 px-3 py-2 text-[12.5px] font-semibold text-warning">
-          {formatDepartureDate(selected.startDate)} — {selectedSeats.label}.
-        </p>
+        </div>
       )}
     </div>
   );

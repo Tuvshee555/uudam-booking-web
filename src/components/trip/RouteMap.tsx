@@ -1,90 +1,77 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import "leaflet/dist/leaflet.css";
+import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { Maximize2, Minimize2 } from "lucide-react";
 
 import type { TripWeatherPlace } from "@/lib/weather";
-import { BRAND } from "@/lib/brand";
+import { cn } from "@/lib/utils";
 
 export type RouteStop = TripWeatherPlace & {
-  /** "1–3-р өдөр" — when the traveller is here, if known. */
+  /** "1–3-р өдөр": when the traveller is here, if known. */
   days?: string;
 };
 
+// The map library is large: it loads only when the map comes near the screen.
+const RouteMapCanvas = dynamic(() => import("./RouteMapCanvas"), { ssr: false });
+
 /**
- * The trip's route on a map: numbered stops in visiting order joined by a
- * dashed line. Same places as the weather card (detected from the trip text,
- * editable in admin). Leaflet + OpenStreetMap tiles, loaded client-side only.
+ * The way from Ulaanbaatar to every stop, on a map people use with their hands: a button for each city flies there,
+ * another opens it over the whole screen. Same places as the weather (found in the trip text, editable in admin).
  */
-export default function RouteMap({ stops }: { stops: RouteStop[] }) {
-  const container = useRef<HTMLDivElement>(null);
+export default function RouteMap({ stops: given }: { stops: RouteStop[] }) {
+  // Another departure date brings the same stops again: the map must not start over for that.
+  const key = JSON.stringify(given);
+  const stops = useMemo(() => JSON.parse(key) as RouteStop[], [key]);
+  const frame = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  const [full, setFull] = useState(false);
+  /** Which stop the map shows; null is the whole way. `turn` lets the same button be pressed twice. */
+  const [view, setView] = useState<{ stop: number | null; turn: number }>({ stop: null, turn: 0 });
 
   useEffect(() => {
-    if (!container.current || !stops.length) return;
-    let disposed = false;
-    let map: import("leaflet").Map | null = null;
+    if (!frame.current) return;
+    const watcher = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) { setNear(true); watcher.disconnect(); }
+    }, { rootMargin: "500px" });
+    watcher.observe(frame.current);
+    return () => watcher.disconnect();
+  }, []);
 
-    (async () => {
-      const L = (await import("leaflet")).default;
-      if (disposed || !container.current) return;
-
-      map = L.map(container.current, {
-        // A page that scrolls must not get stuck zooming the map.
-        scrollWheelZoom: false,
-        attributionControl: true,
-        zoomControl: true,
-      });
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 18,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map);
-
-      const points = stops.map((s) => L.latLng(s.lat, s.lon));
-      if (points.length > 1) {
-        L.polyline(points, { color: BRAND.navyHex, weight: 3, opacity: 0.75, dashArray: "8 8" }).addTo(map);
-      }
-      stops.forEach((stop, index) => {
-        const icon = L.divIcon({
-          className: "",
-          html: `<div style="width:30px;height:30px;border-radius:9999px;background:${BRAND.navyHex};color:#fff;border:3px solid ${BRAND.goldHex};display:flex;align-items:center;justify-content:center;font:700 13px/1 Manrope,system-ui,sans-serif;box-shadow:0 4px 12px rgba(8,47,82,.35)">${index + 1}</div>`,
-          iconSize: [30, 30],
-          iconAnchor: [15, 15],
-        });
-        const label = [stop.name, stop.country].filter(Boolean).join(", ");
-        L.marker(points[index], { icon, title: label, alt: label })
-          .addTo(map!)
-          .bindTooltip(`${index + 1}. ${label}${stop.days ? ` · ${stop.days}` : ""}`, { direction: "top", offset: [0, -14] });
-      });
-
-      // Regional zoom: close stops would otherwise fill the frame with street labels.
-      if (points.length === 1) map.setView(points[0], 6);
-      else map.fitBounds(L.latLngBounds(points), { padding: [48, 48], maxZoom: 7 });
-    })();
-
-    return () => {
-      disposed = true;
-      map?.remove();
-    };
-  }, [stops]);
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setFull(false); };
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = overflow; window.removeEventListener("keydown", onKey); };
+  }, [full]);
 
   if (!stops.length) return null;
+  const show = (stop: number | null) => setView((current) => ({ stop, turn: current.turn + 1 }));
+  const chip = (active: boolean) => cn("inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-[14px] font-semibold transition-colors focus-ring",
+    active ? "bg-primary text-primary-foreground" : "border border-border bg-card text-foreground hover:border-primary");
 
   return (
-    // `isolate`: Leaflet's panes use z-index 400+, which would otherwise
-    // slide over the sticky site header while scrolling.
-    <div className="isolate overflow-hidden rounded-2xl border border-border bg-card">
-      <div ref={container} className="z-0 h-72 w-full bg-secondary sm:h-80" role="group" aria-label="Аяллын маршрутын газрын зураг" />
-      <ol className="flex flex-wrap gap-x-4 gap-y-2 border-t border-border px-4 py-3 text-sm">
+    <div className={cn(full ? "fixed inset-0 z-[80] flex flex-col bg-background" : "isolate")}>
+      <div ref={frame} className={cn("relative overflow-hidden bg-[#a9cfe0]", full ? "min-h-0 flex-1" : "h-[400px] rounded-2xl sm:h-[500px]")}>
+        {near && <RouteMapCanvas stops={stops} view={view} full={full} onPick={show} />}
+        <button type="button" onClick={() => setFull(!full)}
+          className="absolute left-3 top-3 z-10 inline-flex h-11 items-center gap-2 rounded-full bg-navy-night px-4 text-[14px] font-semibold text-white shadow-lg transition-colors hover:bg-[#0d3357] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold">
+          {full ? <Minimize2 className="h-4 w-4" aria-hidden="true" /> : <Maximize2 className="h-4 w-4" aria-hidden="true" />}
+          {full ? "Жижигрүүлэх" : "Бүтэн дэлгэцээр"}
+        </button>
+      </div>
+      <div className={cn("no-scrollbar flex gap-2 overflow-x-auto", full ? "p-3" : "mt-3 pb-1")} role="group" aria-label="Газрын зураг дээр харах">
+        <button type="button" aria-pressed={view.stop === null} onClick={() => show(null)} className={chip(view.stop === null)}>Бүх зам</button>
         {stops.map((stop, index) => (
-          <li key={`${stop.lat},${stop.lon}`} className="flex items-center gap-2">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
-              {index + 1}
-            </span>
-            <span className="font-semibold">{stop.name}</span>
-            {stop.days && <span className="text-xs text-muted-foreground">{stop.days}</span>}
-          </li>
+          <button key={`${stop.lat},${stop.lon}`} type="button" aria-pressed={view.stop === index} onClick={() => show(index)} className={chip(view.stop === index)}>
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gold text-[12px] font-bold text-navy-night">{index + 1}</span>
+            {stop.name}
+            {stop.days && <span className="font-normal opacity-90">{stop.days}</span>}
+          </button>
         ))}
-      </ol>
+      </div>
     </div>
   );
 }

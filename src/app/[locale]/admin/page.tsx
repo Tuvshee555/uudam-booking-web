@@ -18,6 +18,7 @@ import {
   Plus,
   Search,
   Send,
+  Download,
   Share2,
   ShieldAlert,
   Smartphone,
@@ -109,6 +110,7 @@ const ENGAGEMENT = [
   { key: "contact_submit", label: "Холбоо барих хуудаснаас асуусан", icon: Send },
   { key: "save_toggle", label: "Аяллыг хадгалсан", icon: Heart },
   { key: "share_click", label: "Аяллыг хуваалцсан", icon: Share2 },
+  { key: "brochure_download", label: "Хөтөлбөр татсан", icon: Download },
   { key: "custom_trip_submit", label: "Захиалгат аялал асуусан", icon: TrendingUp },
 ];
 

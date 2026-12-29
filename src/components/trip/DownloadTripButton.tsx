@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Loader2 } from "lucide-react";
+import { FileDown, Loader2 } from "lucide-react";
 
+import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 
 /**
@@ -34,12 +35,11 @@ function loadEveryImage(timeoutMs: number): Promise<void> {
 }
 
 /**
- * Opens the browser's print dialog, where every platform offers "Save as PDF"
- * (iOS: Share → Print → pinch out; Android/desktop: destination "Save as
- * PDF"). What comes out is TripPrintSheet: a few pages with the prices, the
- * day-by-day plan and three photos, which customers forward to each other.
+ * The one way to take the programme along, so it has to look like it. A trip with its own PDF file opens that:
+ * it works everywhere, Messenger's browser too, and can be forwarded. Without one, the browser's print dialog
+ * saves TripPrintSheet (a few pages: prices, the day-by-day plan, three photos) as a PDF.
  */
-export default function DownloadTripButton({ className }: { className?: string }) {
+export default function DownloadTripButton({ href, tripId, className }: { href?: string | null; tripId?: string; className?: string }) {
   const [preparing, setPreparing] = useState(false);
 
   // Ctrl+P / the browser menu skip this button; at least start the downloads.
@@ -49,7 +49,7 @@ export default function DownloadTripButton({ className }: { className?: string }
     return () => window.removeEventListener("beforeprint", onBeforePrint);
   }, []);
 
-  const download = async () => {
+  const print = async () => {
     setPreparing(true);
     try {
       await loadEveryImage(8000);
@@ -59,19 +59,18 @@ export default function DownloadTripButton({ className }: { className?: string }
     window.print();
   };
 
-  return (
-    <button
-      type="button"
-      onClick={download}
-      disabled={preparing}
-      data-print="hide"
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold transition-colors hover:border-primary hover:text-primary disabled:opacity-70",
-        className,
-      )}
-    >
-      {preparing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-      {preparing ? "Бэлтгэж байна…" : "Татах"}
-    </button>
+  const look = cn(
+    "inline-flex h-12 items-center justify-center gap-2.5 rounded-full bg-gold px-6 text-[15px] font-semibold text-navy-night shadow-[0_6px_18px_-6px_hsl(var(--uudam-gold)/0.9)] transition-colors hover:bg-[hsl(41_88%_55%)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-70",
+    className,
   );
+  const Icon = preparing ? Loader2 : FileDown;
+  const inside = (
+    <>
+      <Icon className={cn("h-5 w-5", preparing && "animate-spin")} aria-hidden="true" />
+      {preparing ? "Бэлтгэж байна…" : "Хөтөлбөр татах"}
+    </>
+  );
+  return href
+    ? <a href={href} target="_blank" rel="noreferrer" data-print="hide" onClick={() => track("brochure_download", { tripId })} className={look}>{inside}</a>
+    : <button type="button" onClick={print} disabled={preparing} data-print="hide" className={look}>{inside}</button>;
 }

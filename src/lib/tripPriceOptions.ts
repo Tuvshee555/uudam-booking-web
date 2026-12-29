@@ -512,3 +512,22 @@ export function formatPriceDelta(option: PriceDimensionOption): string {
   if (option.delta == null) return "Үнэ лавлах";
   return `+${amountText(option.delta)}`;
 }
+
+/**
+ * One person alone in a room, as the row prices it: an amount below the adult fare is added to it
+ * ("+650,000₮"), an amount at or above it is the whole fare for that person ("6,490,000₮").
+ */
+export function singleRoomFare(option: Pick<DatePriceOption, "singleSupplement" | "adult"> | null | undefined): { text: string; whole: boolean } | null {
+  const amount = option?.singleSupplement;
+  if (amount == null || amount <= 0) return null;
+  const whole = option?.adult != null && amount >= option.adult;
+  return { text: whole ? amountText(amount) : `+${amountText(amount)}`, whole };
+}
+
+/** The lowest adult fare a date is sold at, across its hotels and packages; null when none is published. */
+export function lowestAdultFare(trip: Trip, departure: Departure): number | null {
+  const fares = datePriceOptions(trip, departure).map((option) => option.adult).filter(isRealFare);
+  if (fares.length) return Math.min(...fares);
+  const own = departure.price ?? trip.price;
+  return isRealFare(own) ? own : null;
+}

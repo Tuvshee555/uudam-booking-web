@@ -5,13 +5,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
-  BedDouble,
   CalendarDays,
   Check,
   Clock,
   Compass,
-  ExternalLink,
-  FileDown,
   Languages,
   MapPin,
   Star,
@@ -33,10 +30,11 @@ import { canonicalPath } from "@/lib/locales";
 import { categoryHref } from "@/lib/siteNav";
 import { parseMediaItems } from "@/lib/media";
 import { splitHealthCheckup } from "@/lib/healthCheckup";
-import { withoutFileRemarks } from "@/lib/printSheet";
+import { remarksBeyondTable, withoutFileRemarks } from "@/lib/printSheet";
 import TripInstructions from "@/components/trip/TripInstructions";
-import { declaredHotelProfiles, hotelLinkTargets, stayHotelSection, type HotelProfile } from "@/lib/hotelLinks";
-import { pricedHotelOptions } from "@/lib/tripPriceOptions";
+import { declaredHotelProfiles, hotelLinkTargets, stayHotelSection } from "@/lib/hotelLinks";
+import { withCatalogue, type CatalogueHotel } from "@/lib/hotelCatalogue";
+import { datePriceOptions, pricedHotelOptions } from "@/lib/tripPriceOptions";
 import Breadcrumbs from "@/components/site/Breadcrumbs";
 import TripGallery from "@/components/trip/TripGallery";
 import PhotoCredits from "@/components/trip/PhotoCredits";
@@ -52,7 +50,7 @@ import DownloadTripButton from "@/components/trip/DownloadTripButton";
 import HealthCheckupSection from "@/components/trip/HealthCheckupSection";
 import TripPrintSheet from "@/components/trip/TripPrintSheet";
 import ItineraryTimeline from "@/components/trip/ItineraryTimeline";
-import PricingSection from "@/components/trip/PricingSection";
+import HotelStay from "@/components/trip/HotelStay";
 import SectionNav, { type PageSection } from "@/components/trip/SectionNav";
 import MobileTripBar from "@/components/trip/MobileTripBar";
 import { ChannelLink } from "@/components/site/channels";
@@ -98,16 +96,6 @@ function TripSection({ id, title, eyebrow, children, className }: { id: string; 
   );
 }
 
-function HotelNameLink({ hotel }: { hotel: HotelProfile }) {
-  if (!hotel.url) return <span>{hotel.name}</span>;
-  return (
-    <a href={hotel.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold underline decoration-gold underline-offset-4 focus-ring">
-      {hotel.name}
-      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-    </a>
-  );
-}
-
 function Fact({ icon: Icon, label, value }: { icon: typeof Clock; label: string; value: ReactNode }) {
   return (
     // A <dl> may only wrap each dt/dd pair in one plain <div>, so the icon sits in the <dt>.
@@ -121,6 +109,8 @@ function Fact({ icon: Icon, label, value }: { icon: typeof Clock; label: string;
   );
 }
 
+const NO_HOTELS: CatalogueHotel[] = [];
+
 type TripDetailClientProps = {
   slug: string;
   /**
@@ -130,6 +120,8 @@ type TripDetailClientProps = {
    */
   initialTrip?: Trip;
   initialSiteSettings?: { tripNotice: string | null; bankDetails?: string | null };
+  /** The shared hotels this trip names, with their photos (server/hotels.ts). */
+  hotelCatalogue?: CatalogueHotel[];
 };
 
 /**
@@ -162,6 +154,7 @@ function TripDetailClientInner({
   slug,
   initialTrip,
   initialSiteSettings,
+  hotelCatalogue = NO_HOTELS,
   selectedDate,
 }: TripDetailClientProps & { selectedDate: string | undefined }) {
   const { data: trip, isLoading } = useTrip(slug, initialTrip);
@@ -196,7 +189,11 @@ function TripDetailClientInner({
       : { hotels: [], sharedMedia: [] },
     [trip, pricedHotels],
   );
-  const hotelProfiles = staySection.hotels;
+  const hotelProfiles = useMemo(() => {
+    const hotels = staySection.hotels.length ? staySection.hotels
+      : trip?.hotel ? [{ name: withoutFileRemarks(trip.hotel), url: "", description: "", media: [], soldIn: [] }] : [];
+    return withCatalogue(hotels, hotelCatalogue);
+  }, [staySection, trip, hotelCatalogue]);
   // Every hotel page, under the names the price rows and the days use for it.
   const hotelLinks = useMemo(
     () => trip
@@ -231,17 +228,20 @@ function TripDetailClientInner({
     if (!weather) return [];
     return weather.places.map((place, index) => {
       const dayNumbers = weather.days.filter((d) => d.place === index).map((d) => d.day);
-      const first = dayNumbers[0];
-      const last = dayNumbers[dayNumbers.length - 1];
-      return {
-        ...place,
-        days: first === undefined ? undefined : first === last ? `${first}-р өдөр` : `${first}–${last}-р өдөр`,
-      };
+      // Runs of days: a city passed on the way out and home again reads "2, 8", not "2–8".
+      const runs = dayNumbers.reduce<number[][]>((all, day) => {
+        const run = all[all.length - 1];
+        if (run && run[1] === day - 1) run[1] = day;
+        else all.push([day, day]);
+        return all;
+      }, []);
+      const text = runs.map(([from, to]) => from === to ? `${from}` : `${from}–${to}`).join(", ");
+      return { ...place, days: text ? `${text}-р өдөр` : undefined };
     });
   }, [weather]);
 
   const conditionsShown = Boolean(
-    trip && (siteNoticeLines.length > 0 || trip.importantNotes.length > 0 || trip.requirements || trip.cancellationPolicy || trip.departureRule || (showBrochure && (trip.brochurePdfUrl || chatbotPosterPdfUrl(trip.sourceTripId)))),
+    trip && (siteNoticeLines.length > 0 || trip.importantNotes.length > 0 || trip.requirements || trip.cancellationPolicy || trip.departureRule),
   );
   const stayShown = hotelProfiles.length > 0 || Boolean(trip?.hotel);
 
@@ -249,9 +249,9 @@ function TripDetailClientInner({
     if (!trip) return [];
     return [
       { id: "overview", label: "Тойм" },
+      { id: "booking", label: "Үнэ, огноо", phoneOnly: true },
       (checkup.lists.length > 0 || checkup.fallbackText) && { id: "checkup", label: "Шинжилгээ" },
       trip.itinerary.length > 0 && { id: "itinerary", label: "Хөтөлбөр" },
-      { id: "prices", label: "Үнэ, огноо" },
       (trip.included.length > 0 || trip.excluded.length > 0) && { id: "included", label: "Багц" },
       stayShown && { id: "stay", label: "Буудал" },
       conditionsShown && { id: "conditions", label: "Нөхцөл" },
@@ -300,6 +300,14 @@ function TripDetailClientInner({
     ? `${trip.minTravelers > 1 ? `${trip.minTravelers}–` : ""}${trip.maxTravelers} хүн`
     : trip.minTravelers > 1 ? `Хамгийн багадаа ${trip.minTravelers} хүн` : null;
 
+  // Money the calendar panel cannot show: visa or service fees, and what staff wrote about rooms and children.
+  const paneled = new Set(trip.departures.flatMap((departure) => datePriceOptions(trip, departure, { includeUnavailable: true })
+    .flatMap((option) => [option.adult, option.adultMax, option.singleSupplement, ...option.passengers.flatMap((passenger) => [passenger.price, passenger.priceMax])])
+    .concat(departure.price ?? null, departure.childPrice ?? null))
+    .concat(trip.price, trip.childPrice, trip.infantPrice, trip.singleSupplement).filter((value): value is number => typeof value === "number"));
+  const priceRemarks = remarksBeyondTable([...trip.extraFees, ...trip.roomPrices, ...trip.childPriceNotes], paneled)
+    .filter((line) => !/^Үнэ нь гарах өдөр/u.test(line));
+
   const sidebar = (
     <>
       <TripSidebar trip={trip} bankDetails={siteSettings?.bankDetails} selectedDate={activeDepartureDate} onDepartureChange={setChosenDepartureDate} />
@@ -339,7 +347,7 @@ function TripDetailClientInner({
           <TripGallery trip={trip} />
         </div>
 
-        <header className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:gap-12">
+        <header className="mt-8 space-y-7">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {places.length > 0 && (
@@ -379,10 +387,10 @@ function TripDetailClientInner({
               )}
             </ul>
           </div>
-          <div className="flex flex-wrap items-center gap-2" data-print="hide">
-            <SaveButton slug={trip.slug} variant="button" />
-            <ShareButton title={title} tripId={trip.id} />
-            {showBrochure && <DownloadTripButton />}
+          <div className="flex flex-wrap items-center gap-2.5" data-print="hide">
+            {showBrochure && <DownloadTripButton href={brochureUrl} tripId={trip.id} className="w-full sm:w-auto" />}
+            <SaveButton slug={trip.slug} variant="button" className="flex-1 sm:flex-none" />
+            <ShareButton title={title} tripId={trip.id} className="flex-1 sm:flex-none" />
           </div>
         </header>
       </div>
@@ -418,6 +426,12 @@ function TripDetailClientInner({
             </dl>
           </TripSection>
 
+          {/* Beside the page on a wide screen, right after the summary on a phone: the only place dates and prices are. */}
+          <div id="booking" className="scroll-mt-36 lg:hidden print:hidden">
+            <h2 className="display-2 mb-6 text-foreground">Үнэ, огноо</h2>
+            {sidebar}
+          </div>
+
           <HealthCheckupSection lists={checkup.lists} fallbackText={checkup.fallbackText} />
 
           {trip.itinerary.length > 0 && (
@@ -426,27 +440,7 @@ function TripDetailClientInner({
             </TripSection>
           )}
 
-          <TripSection id="prices" eyebrow="Үнэ ба огноо" title="Хэзээ, хэдээр">
-            <PricingSection
-              trip={trip}
-              hotelLinks={hotelLinks}
-              activeDate={activeDepartureDate}
-              onSelect={(date) => {
-                setChosenDepartureDate(date);
-                if (window.matchMedia("(max-width: 1023px)").matches) {
-                  document.getElementById("booking")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                }
-              }}
-            />
-          </TripSection>
-
-          {/* The date picker and quote form are no use on paper; the price list above prints instead. */}
-          <div id="booking" className="scroll-mt-36 lg:hidden print:hidden">
-            <h2 className="sr-only">Захиалга</h2>
-            {sidebar}
-          </div>
-
-          {(trip.included.length > 0 || trip.excluded.length > 0) && (
+          {(trip.included.length > 0 || trip.excluded.length > 0 || priceRemarks.length > 0) && (
             <TripSection id="included" eyebrow="Багц" title="Үнэд юу багтсан бэ">
               <div className="grid gap-6 md:grid-cols-2">
                 {trip.included.length > 0 && (
@@ -476,43 +470,23 @@ function TripDetailClientInner({
                   </div>
                 )}
               </div>
+              {priceRemarks.length > 0 && (
+                <div className="mt-6 text-[14.5px] leading-relaxed text-foreground">
+                  <h3 className="font-semibold">Нэмэлт төлбөр, тэмдэглэл</h3>
+                  <ul className="mt-2 space-y-1.5">{priceRemarks.map((line) => <li key={line}>{line}</li>)}</ul>
+                </div>
+              )}
             </TripSection>
           )}
 
           {stayShown && (
             <TripSection id="stay" eyebrow="Байрлах газар" title="Зочид буудал">
-              <div className="space-y-4">
-                {hotelProfiles.length > 0 ? hotelProfiles.map((hotel, index) => (
-                  <article key={`${hotel.name}-${index}`} className="rounded-xl border border-border bg-card p-6">
-                    <h3 className="flex items-start gap-2.5 text-[16px] text-foreground">
-                      <BedDouble className="mt-0.5 h-5 w-5 shrink-0 text-gold-text" aria-hidden="true" />
-                      <HotelNameLink hotel={hotel} />
-                    </h3>
-                    {hotel.soldIn.length > 0 && (
-                      <p className="mt-2 pl-[30px] text-[12.5px] leading-relaxed text-muted-foreground">
-                        Үнийн сонголт: <span className="font-semibold text-foreground">{hotel.soldIn.join(" · ")}</span>
-                      </p>
-                    )}
-                    {hotel.description && <p className="mt-3 whitespace-pre-line text-[14.5px] leading-relaxed text-muted-foreground">{hotel.description}</p>}
-                    {hotel.media.length > 0 && <div className="mt-4"><MediaGallery items={hotel.media} title={hotel.name} /></div>}
-                  </article>
-                )) : (
-                  <p className="flex items-start gap-2.5 rounded-xl border border-border bg-card p-6 text-[15px] leading-relaxed text-foreground">
-                    <BedDouble className="mt-0.5 h-5 w-5 shrink-0 text-gold-text" aria-hidden="true" />
-                    {withoutFileRemarks(trip.hotel ?? "")}
-                  </p>
-                )}
-                {/* Older trip-level hotel photos that belong to no one card above. */}
-                {staySection.sharedMedia.length > 0 && (
-                  <div className="rounded-xl border border-border bg-card p-6">
-                    <h3 className="text-[15px] font-semibold text-foreground">Буудлын зураг</h3>
-                    <div className="mt-4"><MediaGallery items={staySection.sharedMedia} title="Буудлын зураг" /></div>
-                  </div>
-                )}
-                <p className="text-[13px] leading-relaxed text-muted-foreground">
-                  Буудлын нэрийг хөтөлбөрт бичигдсэнээр харууллаа. «Эсвэл адил зэрэглэлийн» гэж бичсэн бол эцсийн буудлыг захиалга баталгаажих үед ажилтан мэдэгдэнэ.
-                </p>
-              </div>
+              <HotelStay hotels={hotelProfiles} />
+              {/* Older trip-level hotel photos that belong to no one hotel above. */}
+              {staySection.sharedMedia.length > 0 && <div className="mt-8"><MediaGallery items={staySection.sharedMedia} title="Буудлын зураг" /></div>}
+              {/эсвэл|адил/iu.test([trip.hotel, ...pricedHotels.map((option) => option.label)].join(" ")) && (
+                <p className="mt-6 text-[14px] leading-relaxed text-foreground">Аль буудалд байрлахыг захиалга баталгаажих үед ажилтан хэлнэ.</p>
+              )}
             </TripSection>
           )}
 
@@ -552,12 +526,6 @@ function TripDetailClientInner({
                     </dd>
                   </div>
                 </dl>
-                {brochureUrl && (
-                  <a href={brochureUrl} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-card px-5 text-[14px] font-semibold text-foreground focus-ring hover:border-foreground/35">
-                    <FileDown className="h-4 w-4" aria-hidden="true" />
-                    Хөтөлбөрийг PDF-ээр татах
-                  </a>
-                )}
               </div>
             </TripSection>
           )}
@@ -568,12 +536,7 @@ function TripDetailClientInner({
 
           {weather && hasWeather && (
             <TripSection id="weather" eyebrow="Цаг агаар" title="Аялах үеийн цаг агаар" className="print:hidden">
-              <p className="-mt-2 mb-5 text-[14px] leading-relaxed text-muted-foreground">
-                {weather.mode === "current"
-                  ? "Очих хотуудын одоогийн цаг агаар — аялал ойртоход өдөр бүрийн мэдээ энд гарна."
-                  : "Таны сонгосон огноонд, тухайн өдөр байх хотын цаг агаар."}
-              </p>
-              <TripWeather report={weather} onSelectDeparture={setChosenDepartureDate} />
+              <TripWeather report={weather} />
             </TripSection>
           )}
 
