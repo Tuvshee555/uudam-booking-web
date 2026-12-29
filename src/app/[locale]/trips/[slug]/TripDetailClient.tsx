@@ -34,7 +34,6 @@ import { categoryHref } from "@/lib/siteNav";
 import { parseMediaItems } from "@/lib/media";
 import { splitHealthCheckup } from "@/lib/healthCheckup";
 import { withoutFileRemarks } from "@/lib/printSheet";
-import { tripInstructions } from "@/lib/tripInstructions";
 import TripInstructions from "@/components/trip/TripInstructions";
 import { declaredHotelProfiles, hotelLinkTargets, stayHotelSection, type HotelProfile } from "@/lib/hotelLinks";
 import { pricedHotelOptions } from "@/lib/tripPriceOptions";
@@ -244,7 +243,6 @@ function TripDetailClientInner({
   const conditionsShown = Boolean(
     trip && (siteNoticeLines.length > 0 || trip.importantNotes.length > 0 || trip.requirements || trip.cancellationPolicy || trip.departureRule || (showBrochure && (trip.brochurePdfUrl || chatbotPosterPdfUrl(trip.sourceTripId)))),
   );
-  const instructions = useMemo(() => tripInstructions(trip?.sourceMetadata), [trip]);
   const stayShown = hotelProfiles.length > 0 || Boolean(trip?.hotel);
 
   const sections = useMemo<PageSection[]>(() => {
@@ -565,7 +563,7 @@ function TripDetailClientInner({
           )}
 
           <TripSection id="instructions" eyebrow="Явахын өмнө" title="Аяллын заавар">
-            <TripInstructions own={instructions} slug={trip.slug} />
+            <TripInstructions trip={trip} />
           </TripSection>
 
           {weather && hasWeather && (

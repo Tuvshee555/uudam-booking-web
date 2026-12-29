@@ -1,5 +1,6 @@
 import { brandPublicTrip } from "@/lib/brandTrip";
 import { formatPhone } from "@/lib/contact";
+import { tripTraits } from "@/lib/travelEssentials";
 import { TRAVEL_GUIDE } from "@/lib/travelGuide";
 import { formatTripTitle } from "@/lib/tripDisplay";
 import { instructionSections, tripInstructions, type InstructionSection } from "@/lib/tripInstructions";
@@ -25,7 +26,7 @@ export const GET = handler(async (req: Request, { params }: { params: Promise<{ 
   const own = tripInstructions(trip.sourceMetadata as Record<string, unknown> | null);
   const title = formatTripTitle(trip.title);
   const { phone } = await getContactPhones();
-  const buffer = await guidePdf({ title, sections: own.length ? instructionSections(own) : general(), phone: formatPhone(phone) });
+  const buffer = await guidePdf({ title, sections: own.length ? instructionSections(own) : general(), phone: formatPhone(phone), traits: tripTraits(trip) });
 
   const name = `Аяллын заавар - ${title}`.replace(/[\\/:*?"<>|]+/g, " ").slice(0, 110).trim();
   return new Response(new Uint8Array(buffer), {

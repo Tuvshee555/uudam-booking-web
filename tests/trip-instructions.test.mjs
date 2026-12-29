@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { instructionSections, tripInstructions } from "../src/lib/tripInstructions.ts";
+import { instructionSections, isShortGuide, tripInstructions } from "../src/lib/tripInstructions.ts";
 import { listTrip, publicTrip } from "../src/lib/publicTrip.ts";
 
 test("the traveller's instructions: one paragraph a line, and nothing at all when the box is empty", () => {
@@ -31,4 +31,29 @@ test("the guide PDF is cut at the text's own headings, and nothing is lost", () 
   const sections = instructionSections(lines);
   assert.deepEqual(sections.map((section) => section.title), [null, "Бичиг баримт", "Ачаа, гар тээш"]);
   assert.deepEqual(sections.flatMap((section) => [...(section.title ? [section.title] : []), ...section.lines]), lines);
+});
+
+test("baggage shows on trips that fly, customs limits on trips to China", async () => {
+  const { tripTraits } = await import("../src/lib/travelEssentials.ts");
+  const trip = (title, type, extra = {}) => ({ title, sourceMetadata: type ? { transport_type: type } : null, ...extra });
+  assert.deepEqual(tripTraits(trip("Бээжин хотын аялал", "land")), { flies: false, china: true });
+  assert.deepEqual(tripTraits(trip("Бээжин хотын аялал", "land_flight")), { flies: true, china: true });
+  assert.deepEqual(tripTraits(trip("Тайланд аялал", "direct_flight")), { flies: true, china: false });
+  assert.deepEqual(tripTraits(trip("Япон аялал", null, { itinerary: [{ title: "Токио руу ниснэ, онгоц 09:00" }] })), { flies: true, china: false });
+  assert.deepEqual(tripTraits(trip("Жинин аялал", null)), { flies: false, china: true });
+});
+
+test("the short part says nothing the full rules do not", async () => {
+  const { PASSPORT, BAGS, POWER_BANK, PACKING } = await import("../src/lib/travelEssentials.ts");
+  const guide = JSON.stringify((await import("../src/lib/travelGuide.ts")).TRAVEL_GUIDE);
+  assert.match(PASSPORT.text, /6 сар/);
+  for (const bag of BAGS) assert.ok(guide.includes(bag.weight.replace(" кг", "")), bag.name);
+  assert.match(guide, /20000mAh/);
+  assert.match(POWER_BANK, /20,000 mAh/);
+  assert.equal(new Set(PACKING.map((item) => item.key)).size, PACKING.length);
+});
+
+test("a trip's own advice is short, the standard rules are long", () => {
+  assert.equal(isShortGuide(["Паспортоо авна."]), true);
+  assert.equal(isShortGuide(Array.from({ length: 40 }, () => "а".repeat(150))), false);
 });

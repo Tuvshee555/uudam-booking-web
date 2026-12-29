@@ -7,7 +7,6 @@ import { splitHealthCheckup } from "@/lib/healthCheckup";
 import { canonicalPath } from "@/lib/locales";
 import { formatDepartureDate } from "@/lib/departures";
 import { isTravelling, travelWindow } from "@/lib/travellingTrip";
-import { tripInstructions } from "@/lib/tripInstructions";
 import TripInstructions from "@/components/trip/TripInstructions";
 import type { Trip } from "@/types/trip";
 import Breadcrumbs from "@/components/site/Breadcrumbs";
@@ -93,7 +92,6 @@ export default function InformationOnlyTrip({ trip, sourceMetadata, now }: { tri
   const homeOn = window && isTravelling(window, now) ? formatDepartureDate(window.until) : null;
   const checkup = splitHealthCheckup(trip.description);
   const title = formatTripTitle(trip.title);
-  const instructions = tripInstructions(trip.sourceMetadata);
 
   return (
     <div className="site-container pb-20 pt-6 lg:pt-8">
@@ -140,7 +138,7 @@ export default function InformationOnlyTrip({ trip, sourceMetadata, now }: { tri
 
           <section id="instructions" aria-labelledby="archive-instructions" className="scroll-mt-28 border-t border-border pt-12">
             <h2 id="archive-instructions" className="display-2 text-foreground">Аяллын заавар</h2>
-            <div className="mt-6"><TripInstructions own={instructions} slug={trip.slug} /></div>
+            <div className="mt-6"><TripInstructions trip={trip} /></div>
           </section>
 
           <section id="important" className="scroll-mt-28 rounded-xl border border-gold/50 bg-gold/10 p-6">

@@ -13,6 +13,11 @@ export function isInstructionHeading(line: string): boolean {
   return line.length <= 40 && !/[.!?:;,)]$/.test(line) && !/^(\d+[.)]|[-*•])/.test(line);
 }
 
+/** Written for one trip, against the standard rules most trips carry (about 7,000 letters). */
+export function isShortGuide(lines: string[]): boolean {
+  return lines.join("").length <= 3500;
+}
+
 export type InstructionSection = { title: string | null; lines: string[] };
 
 /** The text cut at its headings, for the PDF. Lines before the first heading come first, untitled. */
