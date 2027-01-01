@@ -5,22 +5,16 @@ import { prisma, withPrismaRetry } from "@/server/prisma";
 export type FinishedTrip = { id: string; days: number | null; departed: string | null };
 
 /**
- * Trips the chatbot closed because their last date passed (publicInfoOnly) and that have no date ahead. Judged by
- * that, not by isPublished alone: a save in the admin can publish such a trip again with nothing to sell (2026-12-24),
- * and it then stood among the trips on sale for good. A new date puts it back on sale at once.
+ * Trips closed because their last date passed (publicInfoOnly) and off the lists. A closed trip staff publish again is
+ * not among them: «Сайтад харагдана» means listed and found by search, with or without a date (owner, 2027-01-01).
  */
 export function finishedTrips(): Promise<FinishedTrip[]> {
   return withPrismaRetry(() => prisma.$queryRaw<FinishedTrip[]>`
     SELECT t.id, t."durationDays" AS days,
       t."sourceMetadata"->'connectedSource'->'poster'->'public_archive'->>'departure_date' AS departed
     FROM "Trip" t
-    WHERE t."sourceMetadata"->>'publicInfoOnly' = 'true'
-      AND (NOT t."isPublished" OR NOT EXISTS (
-        SELECT 1 FROM "Departure" d
-        WHERE d."tripId" = t.id AND d."startDate" >= now() AND d.status::text NOT IN ('CANCELLED', 'DEPARTED')))`);
+    WHERE t."sourceMetadata"->>'publicInfoOnly' = 'true' AND NOT t."isPublished"`);
 }
 
-/** Published trips that are not finished: what every public list and count shows. */
-export async function onSale(): Promise<Prisma.TripWhereInput> {
-  return { isPublished: true, id: { notIn: (await finishedTrips()).map((trip) => trip.id) } };
-}
+/** What every public list, count and search shows: exactly the trips the admin marks «Сайтад харагдана». */
+export const ON_SALE = { isPublished: true } satisfies Prisma.TripWhereInput;

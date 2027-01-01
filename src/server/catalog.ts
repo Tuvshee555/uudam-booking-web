@@ -13,7 +13,7 @@ import { BRAND } from "@/lib/brand";
 import { destinationCounts } from "@/lib/destinations";
 import { formatCategoryName } from "@/lib/tripDisplay";
 import { type SiteNav } from "@/lib/siteNav";
-import { finishedTrips, onSale } from "@/server/onSale";
+import { finishedTrips, ON_SALE } from "@/server/onSale";
 import { departedGroups, type TravellingGroup } from "@/lib/travellingGroups";
 import { departureDateKey } from "@/lib/departureDate";
 import { addDays, isTravelling, travelWindow } from "@/lib/travellingTrip";
@@ -127,7 +127,7 @@ async function loadSummaries(where: Prisma.TripWhereInput): Promise<Trip[]> {
  * save expires it for every server at once (server/pageData.ts); an in-memory
  * copy would outlive the save and be baked into pages.
  */
-export const getTripSummaries = cache(pageData("trip-summaries", async () => loadSummaries(await onSale()), () => [TRIP_LISTS]));
+export const getTripSummaries = cache(pageData("trip-summaries", () => loadSummaries(ON_SALE), () => [TRIP_LISTS]));
 
 /** Closed trips whose last group is not home yet. Trips staff hid are never publicInfoOnly, so they stay hidden. */
 async function loadTravellingTrips(): Promise<Trip[]> {
@@ -177,10 +177,9 @@ export const getTravellingGroups = cache(pageData("travelling-groups", loadTrave
 /** What the public «Бүх аялал» file reads: every published trip with its bookable dates, at this brand's fares. */
 /** The published trips and their bookable dates, with only what the «Бүх аялал» file prints: the kept copy stays small. */
 export async function loadScheduleTrips(): Promise<ExportTrip[]> {
-  const where = await onSale();
   const rows = await withPrismaRetry(() =>
     prisma.trip.findMany({
-      where,
+      where: ON_SALE,
       select: {
         id: true, title: true, country: true, city: true, destinations: true,
         departures: {
@@ -258,7 +257,7 @@ export async function getCategoryWithTrips(
     return { category, trips: JSON.parse(JSON.stringify(trips)) as Trip[] };
   }
 
-  return { category, trips: await loadSummaries({ ...inCategory, ...(await onSale()) }) };
+  return { category, trips: await loadSummaries({ ...inCategory, ...ON_SALE }) };
 }
 
 /** The same for visitors, kept until a trip or category changes. */

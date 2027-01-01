@@ -166,7 +166,7 @@ export default function SearchDialog({
                                   formatTripDuration(trip.durationDays, trip.durationNights),
                                   status.kind === "open" ? formatDepartureDate(status.departure.startDate) : "",
                                   status.kind === "full" ? "Дүүрсэн" : "",
-                                  trip.travelling ? "Одоо явж байна" : "",
+                                  trip.travelling ? "Одоо явж байна" : status.kind === "no-dates" ? "Огноо лавлах" : "",
                                 ].filter(Boolean).join(" · ")}
                               </span>
                             </span>

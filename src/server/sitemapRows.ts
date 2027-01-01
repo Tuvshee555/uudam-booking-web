@@ -1,10 +1,10 @@
 import { ARTICLES, pageData, TRIP_LISTS } from "@/server/pageData";
-import { onSale } from "@/server/onSale";
+import { ON_SALE } from "@/server/onSale";
 import { prisma, withPrismaRetry } from "@/server/prisma";
 
 /** Every address the sitemap lists, kept until a trip, category or article is saved. */
 export const getSitemapRows = pageData("sitemap", () => withPrismaRetry(async () => {
-  const where = await onSale();
+  const where = ON_SALE;
   const [trips, categories, posts, articles] = await Promise.all([
     prisma.trip.findMany({
       where,

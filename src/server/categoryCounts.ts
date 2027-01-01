@@ -1,4 +1,4 @@
-import { onSale } from "./onSale";
+import { ON_SALE } from "./onSale";
 import { prisma } from "./prisma";
 
 /**
@@ -11,7 +11,7 @@ import { prisma } from "./prisma";
  */
 export async function tripCountsByCategory({ publishedOnly = false }: { publishedOnly?: boolean } = {}) {
   const trips = await prisma.trip.findMany({
-    where: publishedOnly ? await onSale() : undefined,
+    where: publishedOnly ? ON_SALE : undefined,
     select: {
       categoryId: true,
       categories: { select: { id: true } },
