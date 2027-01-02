@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 // The secondary brand's deployment (lib/brand.ts reads this when it loads), end to end through
-// brandPublicTrip: date sales first, then the brand's lower fares. Invented trip, dates and prices.
+// brandPublicTrip: date sales as on the primary, at the same prices (owner, 2027-01-02). Invented trip, dates and prices.
 process.env.NEXT_PUBLIC_BRAND = "magnai";
-delete process.env.BRAND_DISCOUNT_MNT;
+process.env.BRAND_DISCOUNT_MNT = "50000"; // an old setting must not bring the discount back
 const { brandPublicTrip } = await import("../src/lib/brandTrip.ts");
 const { BRAND_DISCOUNT_MNT } = await import("../src/lib/brand.ts");
 
@@ -23,14 +23,14 @@ const trip = () => ({
   ],
 });
 
-test("Magnai shows a date sale with both fares lowered and the percent from the lowered figures", () => {
-  assert.equal(BRAND_DISCOUNT_MNT, 50_000);
+test("Magnai shows a date sale at exactly Uudam's figures", () => {
+  assert.equal(BRAND_DISCOUNT_MNT, 0);
   const shown = brandPublicTrip(trip());
   const [sale, plain] = shown.departures;
-  assert.deepEqual([sale.price, sale.originalPrice, sale.salePercent], [2_940_000, 3_240_000, 9]);
-  assert.deepEqual([plain.price, plain.originalPrice], [3_350_000, undefined]);
-  assert.equal(shown.price, 2_950_000);
-  assert.equal(shown.oldPrice, 3_240_000);
+  assert.deepEqual([sale.price, sale.originalPrice, sale.salePercent], [2_990_000, 3_290_000, 9]);
+  assert.deepEqual([plain.price, plain.originalPrice], [3_400_000, undefined]);
+  assert.equal(shown.price, 3_000_000);
+  assert.equal(shown.oldPrice, 3_290_000);
   assert.equal(shown.discount, 9);
   assert.equal(shown.isFeatured, true);
   assert.deepEqual(shown.featuredDates, ["2099-04-10"]);

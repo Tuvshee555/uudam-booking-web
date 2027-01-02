@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { brandTrip, collectFares, discountFare, discountFaresInText, fareMap, isInfantShaped } from "../src/lib/brandPricing.ts";
-import { brandDiscountFor, brandFor, renameBrandIn } from "../src/lib/brand.ts";
+import { BRAND_DISCOUNT_MNT, brandFor, renameBrandIn } from "../src/lib/brand.ts";
 
 // A secondary brand (Magnai) shows the shared catalogue with every adult and child fare lower.
 // Invented trip, invented prices.
@@ -61,12 +61,8 @@ const trip = () => ({
   },
 });
 
-test("the discount only ever applies to a secondary brand", () => {
-  assert.equal(brandDiscountFor(brandFor(undefined), "50000"), 0, "Uudam never discounts, even with the variable set");
-  assert.equal(brandDiscountFor(brandFor("uudam"), "70000"), 0);
-  assert.equal(brandDiscountFor(brandFor("magnai"), undefined), 50_000, "Magnai defaults to 50,000₮");
-  assert.equal(brandDiscountFor(brandFor("MAGNAI"), "70000"), 70_000);
-  assert.equal(brandDiscountFor(brandFor("magnai"), "nonsense"), 0, "a broken value discounts nothing rather than something random");
+test("no brand discounts (owner, 2027-01-02): the cases below only keep the rule itself correct", () => {
+  assert.equal(BRAND_DISCOUNT_MNT, 0);
 });
 
 test("adult and child fares drop; infant, supplement, old price stay", () => {

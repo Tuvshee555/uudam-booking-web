@@ -4,7 +4,7 @@
  * One codebase and one database serve two brands. Uudam Travel (uudamtravel.mn) is the primary
  * deployment: it owns the admin panel, the analytics and every write to shared rows. «Магнай
  * Травел» (NEXT_PUBLIC_BRAND=magnai) is the same catalogue under its own name, logo and theme,
- * with every adult and child fare lower (lib/brandPricing.ts). Unset, or any other value, is
+ * at the same prices. Unset, or any other value, is
  * Uudam — a deployment without the variable is exactly the original site.
  *
  * NEXT_PUBLIC_ so the browser bundle and the server agree: Next inlines it at build time.
@@ -99,15 +99,12 @@ export function brandFor(value: string | undefined): Brand {
 
 export const BRAND: Brand = brandFor(process.env.NEXT_PUBLIC_BRAND);
 
-/** Fare discount in tögrög. Only a secondary brand ever discounts; Uudam is always 0. */
-export function brandDiscountFor(brand: Brand, configured: string | undefined): number {
-  if (brand.isPrimary) return 0;
-  const raw = (configured ?? "").trim();
-  const value = raw ? Number(raw) : 50_000;
-  return Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
-}
-
-export const BRAND_DISCOUNT_MNT = brandDiscountFor(BRAND, process.env.BRAND_DISCOUNT_MNT);
+/**
+ * Fare discount in tögrög: 0 for every brand. Magnai was 50,000₮ lower until 2027-01-02, when the
+ * owner made its prices the same as Uudam's. A constant, not a variable, so an old
+ * BRAND_DISCOUNT_MNT left in a deployment's settings cannot bring the discount back.
+ */
+export const BRAND_DISCOUNT_MNT = 0;
 
 /**
  * Copy the primary brand wrote in shared rows (trip descriptions, articles, settings) carries
